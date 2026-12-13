@@ -11,7 +11,8 @@ from torch import nn
 from main import main
 from scripts.generar_manifest import generarManifest
 from src.experimentos.entrenamiento_clasificadores import comparar_modelos_congelados, entrenar_modelo_final
-from src.utils import ajuste_brisc
+from src.utils import ajuste_brisc, inferencia_brisc
+from src.utils.graficos_evaluacion_brisc import MODELOS
 from src.utils.utils_brisc import DIAGNOSTICOS
 from src.utils.utils_entrenamiento import cargarCheckpoint
 
@@ -119,7 +120,7 @@ def test_pipelines_cv_y_ajuste_final_con_backbone_doble(sintetico, tmp_path, mon
 
     fin = tmp_path / "final"
     final = _leer(REPO / "configuraciones/entrenamiento_final_brisc.json") | comun
-    final["experimentos"]["1"]["ruta_run_origen"] = str(cv)
+    final["experimentos"]["1"].update(ruta_run_origen=str(cv), id_experimento_origen=7)
     final["experimentos"]["2"].update(ruta_run_origen=str(cv), id_experimento_origen=int(elegido))
     final["experimentos"]["3"]["dispositivo_calculo"] = "cpu"
     assert main(["--config", _config(tmp_path / "f.json", final), "--salida", str(fin)]) == 0
@@ -138,6 +139,89 @@ def test_pipelines_cv_y_ajuste_final_con_backbone_doble(sintetico, tmp_path, mon
     backbone, cabeza, metadata = cargarCheckpoint(raiz / "modelo_final.pt")
     assert metadata["fold_validacion"] is None and not backbone.training
     assert cabeza(torch.from_numpy(ajustes[-1][0])).shape == (72, 4)
+
+    historias = (raiz / "historial_entrenamiento.csv").read_text(encoding="utf-8").splitlines()
+    assert historias[0] == "epoca,perdida_train,segundos" and len(historias) == 2
+
+    eval_config = _leer(REPO / "configuraciones/evaluacion_final_brisc.json") | comun
+    eval_config["experimentos"]["1"]["ruta_run_origen"] = str(fin)
+    eval_config["experimentos"]["2"].update(ruta_run_origen=str(cv), id_experimento_origen=2)
+    eval_config["experimentos"]["3"].update(dispositivo_calculo="cpu", batch_size=5)
+    cargas, pasadas, lotes_knn = [], [], []
+    restaurar = inferencia_brisc.restaurarCheckpoint
+
+    def registrar_carga(*args):
+        backbone, cabeza, meta = restaurar(*args)
+        cargas.append(meta["semilla"])
+
+        def registrar_lote(modelo, entradas, salida):
+            assert not torch.is_grad_enabled() and not modelo.training
+            assert not any(p.requires_grad for p in modelo.parameters())
+            pasadas.append(len(entradas[0]))
+
+        backbone.register_forward_hook(registrar_lote)
+        return backbone, cabeza, meta
+
+    from sklearn.pipeline import Pipeline
+    predict_proba = Pipeline.predict_proba
+
+    def registrar_knn(self, rutas):
+        assert all(r.parent.parent.name == "test" for r in rutas)
+        lotes_knn.extend(rutas)
+        return predict_proba(self, rutas)
+
+    def prohibido(*args, **kwargs):
+        raise AssertionError("El análisis no debe ajustar ni cargar un modelo adicional")
+
+    monkeypatch.setattr(inferencia_brisc, "restaurarCheckpoint", registrar_carga)
+    monkeypatch.setattr(Pipeline, "predict_proba", registrar_knn)
+    monkeypatch.setattr(Pipeline, "fit", prohibido)
+    monkeypatch.setattr(Pipeline, "predict", prohibido)
+    evaluacion = tmp_path / "eval"
+    cfg = _config(tmp_path / "v.json", eval_config)
+    assert main(["--config", cfg, "--check", "--salida", str(evaluacion)]) == 0
+    assert main(["--config", cfg, "--salida", str(evaluacion)]) == 0
+    assert len(cargas) == 1 and pasadas == [5, 5, 2]
+    assert len(lotes_knn) == len(set(lotes_knn)) == 12
+    e = evaluacion / "Resultados/evaluar_clasificadores_3"
+    assert sorted(p.stem for p in (e / "predicciones").glob("*.npz")) == sorted(MODELOS)
+    for modelo in MODELOS:
+        with np.load(e / "predicciones" / f"{modelo}.npz", allow_pickle=False) as z:
+            rutas = list(z["relative_path"])
+            assert len(rutas) == len(set(rutas)) == 12
+            assert np.array_equal(z["y_true"], [r.split("/")[1] for r in rutas])
+            assert ("logits" in z) == (modelo == "modelo_final")
+            np.testing.assert_allclose(z["probabilidades"].sum(axis=1), 1, atol=1e-6)
+    detalle = _leer(e / "resultados_detallados.json")["modelos"]
+    assert detalle["modelo_final"]["curvas_roc"]["glioma"]
+    assert detalle["knn"]["curvas_pr"]["glioma"]
+    assert (e / "graficos/comparaciones/roc_multiclase.png").is_file()
+    assert (e / "graficos/mayoritaria/ejemplos_tumor_no_detectado.png").is_file()
+    sub = evaluacion / "Resultados/evaluar_por_subgrupos_4"
+    assert len(_leer(sub / "resumen_subgrupos.json")["soportes"]) == 20
+    assert (sub / "graficos/diagnostico_plano/modelo_final.png").is_file()
+
+    # Otra ejecución importa solo las predicciones, tras retirar el checkpoint de prueba.
+    (raiz / "modelo_final.pt").unlink()
+    (evaluacion / "Resultados/importar_artefactos_1/artefactos_importados/modelo_final.pt").unlink()
+    monkeypatch.setattr(inferencia_brisc, "restaurarCheckpoint", prohibido)
+    solo = eval_config | {"experimentos": {"1": {
+        "id": 1, "type": "importar_artefactos", "ruta_run_origen": str(evaluacion), "id_experimento_origen": 3,
+        "artefactos_a_importar": [{"clave_origen": "predicciones", "clave_salida": "predicciones", "tipo": "directorio"}],
+    }, "4": {"id": 4, "type": "evaluar_por_subgrupos",
+              "dependencias": [{"id_experimento": 1, "artefactos": [{"clave": "predicciones"}]}]}}}
+    # Reutiliza el ejercicio del grafo y los contratos sin repetir las figuras en esta operación.
+    from src.experimentos.evaluacion_clasificadores import evaluar_por_subgrupos
+    def publicar_figuras_de_prueba(resultados, contexto, formato):
+        carpeta = Path(contexto.directorio) / "graficos"
+        carpeta.mkdir()
+        (carpeta / "fixture.txt").write_text("Figuras verificadas en la ejecución anterior", encoding="utf-8")
+
+    monkeypatch.setattr(evaluar_por_subgrupos, "graficarSubgrupos", publicar_figuras_de_prueba)
+    solo_run = tmp_path / "sub"
+    assert main(["--config", _config(tmp_path / "s.json", solo), "--salida", str(solo_run)]) == 0
+    nombre = "Resultados/evaluar_por_subgrupos_4/resultados_detallados.json"
+    assert _leer(solo_run / nombre) == _leer(evaluacion / nombre)
 
 
 

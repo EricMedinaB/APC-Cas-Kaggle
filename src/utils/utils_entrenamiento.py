@@ -649,6 +649,12 @@ def verificarHuellasPNG(
     return estados
 
 
+def normalizarRGB(pixeles, media: Tensor, desviacion: Tensor) -> Tensor:
+    """Normaliza píxeles RGB uint8 según las constantes de los pesos."""
+    tensor = torch.from_numpy(pixeles).permute(2, 0, 1).to(torch.float32).div_(255)
+    return tensor.sub_(media).div_(desviacion)
+
+
 class ImagenesPreparadas(Dataset):
     """Lee píxeles RGB de 8 bits y aplica únicamente la transformación numérica."""
 
@@ -681,8 +687,7 @@ class ImagenesPreparadas(Dataset):
         pixeles = leerPixelesImagenPreparada(
             ruta, self.tamano, self.formato, contenido=contenido, estado_verificado=estado,
         )
-        tensor = torch.from_numpy(pixeles).permute(2, 0, 1).to(torch.float32).div_(255)
-        return tensor.sub_(self.media).div_(self.desviacion)
+        return normalizarRGB(pixeles, self.media, self.desviacion)
 
 
 def extraerEmbeddings(

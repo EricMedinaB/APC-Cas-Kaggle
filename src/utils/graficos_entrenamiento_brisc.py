@@ -268,9 +268,9 @@ def _graficarDiagnosticoAjuste(ranking, elegidas, detalles, perfiles, contexto):
     guardarFigura(figura, contexto, "ajuste_y_tiempos_cv", "png")
 
 
-def graficarAjusteFinal(historial, contexto):
+def graficarAjusteFinal(historial, contexto, seleccion):
     figura, ax = plt.subplots(figsize=(7, 4), layout="constrained")
     ax.plot([h["epoca"] for h in historial], [h["perdida_train"] for h in historial], marker="o")
-    ax.set(title="Ajuste de la cabeza sobre todo train", xlabel="Época", ylabel="CrossEntropyLoss de entrenamiento")
+    ax.set(title=f"Ajuste sobre todo train · {NOMBRES_BACKBONE[seleccion.preprocesamiento.backbone]} {seleccion.id_configuracion}", xlabel="Época", ylabel="CrossEntropyLoss de entrenamiento")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     guardarFigura(figura, contexto, "perdida_entrenamiento_final", "png")

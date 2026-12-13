@@ -79,7 +79,7 @@ class ExperimentoEntrenarModeloFinal(ExperimentoBase):
             "id_configuracion": seleccion.id_configuracion, "split_ajuste": "train", "n_imagenes": len(train.rutas),
             "semilla": semilla, "perdida_ultima_epoca": historial[-1]["perdida_train"], "procedencia": origen,
         }, rutas["resumen_entrenamiento"])
-        graficarAjusteFinal(historial, contexto)
+        graficarAjusteFinal(historial, contexto, seleccion)
         for nombre in rutas:
             if nombre == "modelo_final":
                 continue

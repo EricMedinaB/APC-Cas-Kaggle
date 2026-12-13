@@ -7,14 +7,16 @@
   "politica_resultados": "blando",
   "decisiones_vinculadas": [
     "DEC-001",
-    "DEC-002"
+    "DEC-002",
+    "DEC-003",
+    "DEC-004"
   ],
   "experimentos": {
     "1": {
       "id": 1,
       "type": "importar_artefactos",
-      "ruta_run_origen": "__RUN_ENTRENAMIENTO_COMPARADO__",
-      "id_experimento_origen": 7,
+      "ruta_run_origen": "../Resultados_Experimentos/eda_entrenamiento_brisc_definitivo",
+      "id_experimento_origen": 11,
       "artefactos_a_importar": [
         {
           "clave_origen": "configuracion_ganadora",
@@ -26,8 +28,8 @@
     "2": {
       "id": 2,
       "type": "importar_artefactos",
-      "ruta_run_origen": "__RUN_CON_PREPROCESADO_GANADOR__",
-      "id_experimento_origen": 3,
+      "ruta_run_origen": "../Resultados_Experimentos/eda_entrenamiento_brisc_definitivo",
+      "id_experimento_origen": 9,
       "artefactos_a_importar": [
         {
           "clave_origen": "dataset_preprocesado",

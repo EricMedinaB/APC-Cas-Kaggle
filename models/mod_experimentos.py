@@ -6,7 +6,6 @@ Created on 10/11/2026
 from __future__ import annotations
 
 from pathlib import Path
-import re
 from typing import Annotated, Literal, TypeAlias, Union
 
 from pydantic import (
@@ -26,9 +25,9 @@ from models.mod_comparacion_congelados import (
 from models.mod_comparacion_ensembles import (
     CombinacionesAutomaticas, DefinicionEnsemble, EvaluacionEnsembles, PredictorCandidato,
 )
-from models.mod_metricas_clasificacion import GraficosComparativos, SeleccionMetricasClasificacion
+from models.mod_metricas_clasificacion import GraficosComparativos
 from src.utils import utils_preprocesamiento as preprocesamiento
-from models.modelos import CampoDiagnostico, Seed
+from models.modelos import Seed
 
 # ============
 # EXPERIMENTOS
@@ -216,9 +215,6 @@ class ParametrosCorrelaciones(ParametrosEDABRISC):
 
 
 BackboneVisual = Literal["resnet50", "vit_b_16", "convnext_base", "dinov2_vitb14"]
-ModalidadEvaluacion = Literal["imagen", "imagen_ponderada_paciente", "paciente_agregado"]
-
-
 class BootstrapEvaluacion(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -226,18 +222,6 @@ class BootstrapEvaluacion(BaseModel):
     numero_remuestreos: int = Field(default=2000, ge=2, le=100_000, strict=True)
     nivel_confianza: float = Field(default=0.95, gt=0, lt=1, strict=True)
     comparar_baselines: bool = Field(default=True, strict=True)
-
-
-class OpcionesEvaluacionPacientes(BaseModel):
-    modalidades_evaluacion: tuple[ModalidadEvaluacion, ...] = Field(default=("imagen",), min_length=1)
-    bootstrap: BootstrapEvaluacion | None = None
-
-    @field_validator("modalidades_evaluacion")
-    @classmethod
-    def validarModalidadesUnicas(cls, modalidades: tuple[ModalidadEvaluacion, ...]) -> tuple[ModalidadEvaluacion, ...]:
-        if len(set(modalidades)) != len(modalidades):
-            raise ValueError("Las modalidades de evaluación deben ser únicas")
-        return modalidades
 
 
 # ===============================
@@ -253,6 +237,7 @@ ENTRADAS_PREPROCESADAS_BRISC = {
 }
 TIPOS_ENTRENAMIENTO_BRISC = frozenset({
     "baselines", "preprocesar_imagenes", "comparar_modelos_congelados", "entrenar_modelo_final",
+    "evaluar_clasificadores", "evaluar_por_subgrupos",
 })
 
 
@@ -434,43 +419,26 @@ class ParametrosEvaluarKMeans(ParametrosExperimentoBase):
 # EVALUACIÓN DEL RENDIMIENTO DE CLASIFICADORES
 # ============================================
 
-class ParametrosEvaluarClasificadores(
-    ParametrosExperimentoBase, SeleccionMetricasClasificacion, OpcionesEvaluacionPacientes,
-):
+PREDICCIONES_TEST_BRISC = "predicciones"
+
+
+class ParametrosEvaluarClasificadores(ParametrosEntrenamientoBRISC):
     type: Literal["evaluar_clasificadores"] = "evaluar_clasificadores"
-    batch_size: int = Field(default=32, gt=0, strict=True)
+    batch_size: EnteroPositivo = 32
     dispositivo_calculo: Literal["auto", "cpu", "cuda"] = "auto"
     num_workers: int = Field(default=0, ge=0, strict=True)
 
-    @model_validator(mode="after")
-    def validarDependenciasEvaluacion(self):
-        self.tiposEntradas({
-            referencia.clave if referencia.entrada is None else referencia.entrada
-            for dependencia in self.dependencias for referencia in dependencia.artefactos
-        })
-        return self
+    def tiposEntradas(self) -> dict[str, str]:
+        return {"modelo_final": "pt", "configuracion_modelo_final": "json",
+                "mayoritaria": "json", "knn": "joblib"}
 
-    @staticmethod
-    def tiposEntradas(alias: set[str]) -> dict[str, tuple[str, ...]]:
-        obligatorios = {"modelo", "evaluacion_npz"}
-        if faltantes := obligatorios - alias:
-            raise ValueError(f"Faltan entradas obligatorias: {sorted(faltantes)}")
-        tipos_modelo = ("json", "pt")
-        tipos = {"modelo": tipos_modelo, "evaluacion_npz": ("npz",)}
-        opcionales = {"evaluacion_preprocesamiento": ("json",), "calibrador": ("json",), "umbral": ("json",)}
-        for baseline in sorted(alias):
-            if re.fullmatch(r"baseline_[A-Za-z0-9][A-Za-z0-9_-]*", baseline):
-                tipos[baseline] = tipos_modelo
-                npz = f"evaluacion_{baseline}_npz"
-                opcionales[npz] = ("npz",)
-                if npz in alias:
-                    opcionales[f"evaluacion_{baseline}_preprocesamiento"] = ("json",)
-                opcionales[f"calibrador_{baseline}"] = ("json",)
-                opcionales[f"umbral_{baseline}"] = ("json",)
-        tipos.update({nombre: opcionales[nombre] for nombre in sorted(alias & opcionales.keys())})
-        if desconocidos := alias - tipos.keys():
-            raise ValueError(f"Entradas desconocidas o sin el baseline correspondiente: {sorted(desconocidos)}")
-        return tipos
+
+class ParametrosEvaluarPorSubgrupos(ParametrosEntrenamientoBRISC):
+    type: Literal["evaluar_por_subgrupos"] = "evaluar_por_subgrupos"
+
+    def tiposEntradas(self) -> dict[str, str]:
+        return {PREDICCIONES_TEST_BRISC: "directorio"}
+
 
 # Comparación estadística entre modelos mediante bootstrap agrupado por paciente
 class ParametrosCompararModelosBootstrap(ParametrosExperimentoBase):
@@ -651,6 +619,7 @@ ParametrosExperimento: TypeAlias = Annotated[
         # EVALUACIÓN DEL RENDIMIENTO DE CLASIFICADORES
         # ============================================
         ParametrosEvaluarClasificadores,
+        ParametrosEvaluarPorSubgrupos,
         ParametrosCompararModelosBootstrap,
         ParametrosEvaluarPacientes,
         ParametrosAnalizarErrores,

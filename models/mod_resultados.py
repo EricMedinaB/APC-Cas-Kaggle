@@ -154,6 +154,10 @@ class ResultadosEvaluarClasificadores(ResultadosExperimentoBase):
     def tieneFallos(self) -> bool:
         return super().tieneFallos() or bool(self.incidencias)
 
+class ResultadosEvaluarPorSubgrupos(ResultadosExperimentoBase):
+    type: Literal["evaluar_por_subgrupos"] = "evaluar_por_subgrupos"
+
+
 # Comparación estadística entre modelos mediante bootstrap agrupado por paciente
 class ResultadosCompararModelosBootstrap(ResultadosExperimentoBase):
     type: Literal["comparar_modelos_bootstrap"] = "comparar_modelos_bootstrap"
@@ -332,6 +336,7 @@ ResultadosExperimento: TypeAlias  = Annotated[
         # EVALUACIÓN DEL RENDIMIENTO DE CLASIFICADORES
         # ============================================
         ResultadosEvaluarClasificadores,
+        ResultadosEvaluarPorSubgrupos,
         ResultadosCompararModelosBootstrap,
         ResultadosEvaluarPacientes,
         ResultadosAnalizarErrores,

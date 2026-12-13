@@ -21,8 +21,9 @@ COLORES_ESTADO = {"valido": "#2c886a", "ausente": "#b27731", "invalido": "#a3454
 def guardarFigura(figura, contexto: "ContextoExperimento", nombre: str, formato: str) -> None:
     try:
         carpeta = Path(contexto.directorio) / "graficos"
-        carpeta.mkdir(parents=True, exist_ok=True)
-        figura.savefig(carpeta / f"{nombre}.{formato}", dpi=170, bbox_inches="tight", facecolor="white")
+        archivo = carpeta / f"{nombre}.{formato}"
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        figura.savefig(archivo, dpi=170, bbox_inches="tight", facecolor="white")
         if contexto.mostrar_imagenes:
             plt.show()
     finally:

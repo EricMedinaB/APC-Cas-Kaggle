@@ -1,0 +1,94 @@
+{
+  "id": 104,
+  "ruta_dataset": "../datos/brisc2025_depurado",
+  "ruta_manifest": "../datos/brisc_manifest_depurado/manifest.csv",
+  "global_seed": 42,
+  "mostrar_imagenes": false,
+  "politica_resultados": "estricto_total",
+  "decisiones_vinculadas": [
+    "DEC-001",
+    "DEC-002",
+    "DEC-003",
+    "DEC-004"
+  ],
+  "experimentos": {
+    "1": {
+      "id": 1,
+      "type": "importar_artefactos",
+      "ruta_run_origen": "../Resultados_Experimentos/entrenamiento_final_brisc_definitivo",
+      "id_experimento_origen": 3,
+      "artefactos_a_importar": [
+        {
+          "clave_origen": "modelo_final",
+          "clave_salida": "modelo_final",
+          "tipo": "pt"
+        },
+        {
+          "clave_origen": "configuracion_modelo_final",
+          "clave_salida": "configuracion_modelo_final",
+          "tipo": "json"
+        }
+      ]
+    },
+    "2": {
+      "id": 2,
+      "type": "importar_artefactos",
+      "ruta_run_origen": "../Resultados_Experimentos/eda_entrenamiento_brisc_definitivo",
+      "id_experimento_origen": 6,
+      "artefactos_a_importar": [
+        {
+          "clave_origen": "mayoritaria",
+          "clave_salida": "mayoritaria",
+          "tipo": "json"
+        },
+        {
+          "clave_origen": "knn",
+          "clave_salida": "knn",
+          "tipo": "joblib"
+        }
+      ]
+    },
+    "3": {
+      "id": 3,
+      "type": "evaluar_clasificadores",
+      "dependencias": [
+        {
+          "id_experimento": 1,
+          "artefactos": [
+            {
+              "clave": "modelo_final"
+            },
+            {
+              "clave": "configuracion_modelo_final"
+            }
+          ]
+        },
+        {
+          "id_experimento": 2,
+          "artefactos": [
+            {
+              "clave": "mayoritaria"
+            },
+            {
+              "clave": "knn"
+            }
+          ]
+        }
+      ]
+    },
+    "4": {
+      "id": 4,
+      "type": "evaluar_por_subgrupos",
+      "dependencias": [
+        {
+          "id_experimento": 3,
+          "artefactos": [
+            {
+              "clave": "predicciones"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

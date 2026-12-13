@@ -84,7 +84,7 @@ def restaurarCheckpointBRISC(datos, dispositivo):
             or metadata["tipo_tarea"] != "clasificacion" or metadata["atributo_objetivo"] != "tumor_label"):
         raise ValueError("Metadatos de checkpoint BRISC incompatibles")
     seleccion = ConfiguracionGanadoraBRISC.model_validate(metadata["seleccion"])
-    destino = seleccionarDispositivo(dispositivo)
+    destino = dispositivo if isinstance(dispositivo, torch.device) else seleccionarDispositivo(dispositivo)
     backbone, dimension, _ = crearBackbone(
         seleccion.preprocesamiento.backbone, destino, identificador_pesos=seleccion.preprocesamiento.pesos,
         referencia_pesos=seleccion.pesos.model_dump(),

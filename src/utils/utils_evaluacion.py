@@ -118,6 +118,7 @@ def calcularMetricas(
     reales: np.ndarray, predicciones: np.ndarray, probabilidades: np.ndarray,
     vocabulario: tuple[str, ...], habilitadas: tuple[str, ...], *,
     pesos: np.ndarray | None = None, guardar_curvas: bool = True,
+    matriz_confusion: np.ndarray | None = None,
 ) -> dict[str, dict]:
     """Calcula únicamente las métricas pedidas, con índices alineados al vocabulario."""
     solicitadas = set(habilitadas)
@@ -127,15 +128,21 @@ def calcularMetricas(
         return {}
     clases = len(vocabulario)
     if (
-        not clases or len(set(vocabulario)) != clases or reales.ndim != 1 or not len(reales)
+        not clases or len(set(vocabulario)) != clases or reales.ndim != 1
+        or (not len(reales) and matriz_confusion is None)
         or predicciones.shape != reales.shape or probabilidades.shape != (len(reales), clases)
         or any(array.dtype.kind not in "iu" or (array < 0).any() or (array >= clases).any()
                for array in (reales, predicciones))
     ):
         raise ValueError("Dimensiones o índices incompatibles con el vocabulario de evaluación")
     pesos = _pesosValidos(pesos, reales.shape)
-    indices = reales.astype(np.intp, copy=False) * clases + predicciones.astype(np.intp, copy=False)
-    matriz = np.bincount(indices, weights=pesos, minlength=clases**2).reshape(clases, clases)
+    if matriz_confusion is None:
+        indices = reales.astype(np.intp, copy=False) * clases + predicciones.astype(np.intp, copy=False)
+        matriz = np.bincount(indices, weights=pesos, minlength=clases**2).reshape(clases, clases)
+    else:
+        matriz = matriz_confusion
+        if pesos is not None or matriz.shape != (clases, clases) or matriz.sum() != len(reales):
+            raise ValueError("Matriz de confusión incompatible con las unidades de evaluación")
     poblacion = matriz.sum()
     cuentas = []
     for indice in range(clases):
@@ -145,7 +152,7 @@ def calcularMetricas(
 
     resultados = {}
     if "accuracy" in solicitadas:
-        resultados["accuracy"] = {"valor": float(matriz.trace() / poblacion)}
+        resultados["accuracy"] = {"valor": _division(matriz.trace(), poblacion)}
     if "mcc" in solicitadas:
         degenerado = (
             np.count_nonzero(matriz.sum(axis=0)) < 2 or np.count_nonzero(matriz.sum(axis=1)) < 2

@@ -75,6 +75,8 @@ REGISTRO_EXPERIMENTOS: dict[str, str] = {
     # ============================================
     "evaluar_clasificadores":
         "src.experimentos.evaluacion_clasificadores.evaluar_clasificadores:ExperimentoEvaluarClasificadores",
+    "evaluar_por_subgrupos":
+        "src.experimentos.evaluacion_clasificadores.evaluar_por_subgrupos:ExperimentoEvaluarPorSubgrupos",
     "comparar_modelos_bootstrap":
         "src.experimentos.evaluacion_clasificadores.comparar_modelos_bootstrap:ExperimentoCompararModelosBootstrap",
     "evaluar_pacientes":

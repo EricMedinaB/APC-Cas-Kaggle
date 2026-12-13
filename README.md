@@ -66,30 +66,41 @@ Test se reserva para la evaluación final. En el EDA se usa para comprobar la es
 
 BRISC carece de identificadores de paciente. Pueden existir cortes del mismo paciente en diferentes subconjuntos, y SHA-256 solo detecta archivos con bytes idénticos. Cualquier escalado, imputación, PCA, selección de variables o remuestreo aprendido deberá ajustarse dentro del conjunto de entrenamiento de cada fold.
 
-## Entrenamiento y selección
+## Entrenamiento, selección y fase final
 
-Los flujos de EDA y entrenamiento están verificados con datos sintéticos. Queda pendiente su ejecución científica con la versión depurada. El flujo usa las asignaciones del EDA definitivo. Las baselines y los cuatro perfiles de preprocesamiento son ramas independientes del grafo, con las asignaciones como entrada común. La comparación usa la media de **Balanced Misclassification Cost (BMC)** con penalización 5 para tumores predichos como `no_tumor`. Véase [DEC-002](decisiones/DEC-002_seleccion_bmc_brisc.md).
+La comparación científica se completó en `Resultados_Experimentos/eda_entrenamiento_brisc_definitivo/`, con 4.944 cortes de train, cinco folds, cuatro backbones, 48 configuraciones y 240 ajustes. La ganadora es ConvNeXt-Base con cabeza MLP, `c034`, con BMC media 0,047005. [DEC-004](decisiones/DEC-004_seleccion_modelo_final_brisc.md) documenta la elección antes de observar test. Las dos referencias descriptivas, mayoritaria y KNN, ya están ajustadas sobre el mismo train.
 
-1. Ejecuta primero el pipeline de EDA definitivo. En `configuraciones/entrenamiento_brisc.json` sustituye `__RUN_EDA_CON_FOLDS__` por la ruta de esa ejecución. El productor de asignaciones es el paso 5 de la configuración EDA suministrada.
-2. Revisa que `comparacion_completa` sea `true` en `resumen_comparacion.json` y contrasta sus resultados de validación cruzada con las dos baselines antes de acceder al test. Una ejecución parcial puede producir una ganadora provisional para diagnóstico. Para el ajuste final, completa ambos marcadores de ruta de `configuraciones/entrenamiento_final_brisc.json`. En el segundo importador indica el ID del preprocesador que corresponde a `entrada_backbone` del JSON ganador. Los IDs 3, 4, 5 y 6 corresponden a ResNet-50, ViT-B/16, ConvNeXt-Base y DINOv2 ViT-B/14, respectivamente. El ID 3 del importador es un valor de plantilla.
-3. Ejecuta los comandos de cada fase tras completar sus rutas, desde `repo/`.
+### A. Ajustar la cabeza definitiva
 
-```bash
-python main.py --config configuraciones/entrenamiento_brisc.json --check
-python main.py --config configuraciones/entrenamiento_brisc.json
-python main.py --config configuraciones/entrenamiento_final_brisc.json --check
-python main.py --config configuraciones/entrenamiento_final_brisc.json
+El pipeline importa `configuracion_ganadora` del experimento 11 y el perfil preparado de ConvNeXt del experimento 9. Ajusta una cabeza nueva sobre todas las imágenes de train con la configuración de `c034`. La recuperación del checkpoint requiere los pesos ConvNeXt oficiales con la huella registrada en la caché local de Torch.
+
+```powershell
+python main.py --config configuraciones/entrenamiento_final_brisc.json --check --salida Resultados_Experimentos/entrenamiento_final_brisc_definitivo
+python main.py --config configuraciones/entrenamiento_final_brisc.json --salida Resultados_Experimentos/entrenamiento_final_brisc_definitivo
 ```
 
-La configuración inicial publica ocho pares original–preparada por perfil y guarda un NPZ de embeddings por perfil. Los cuatro conjuntos requieren alrededor de 92 MB en matrices float32 con 5.000 imágenes, antes de compresión, rutas y metadatos.
+Antes de continuar, comprueba el estado exitoso del paso 3, `c034` y 4.944 filas en `resumen_entrenamiento.json`, y 20 épocas en `historial_entrenamiento.csv`. El resumen de pérdida está en `graficos/perdida_entrenamiento_final.png`. Comprueba en CPU que se puede recuperar el checkpoint local, sin acceder a imágenes de test.
 
-La comparación necesita pesos preentrenados y el código de la revisión de DINOv2 que fija el repositorio. El ajuste final requiere sus archivos de caché con las mismas huellas. Las referencias KNN se guardan con Joblib y deben proceder de una fuente de confianza. Los contratos de entrada, salida, carga y gráficos se describen en la [guía de experimentos](src/experimentos/README.md#entrenamiento-brisc).
+```powershell
+python -c "from src.utils.utils_entrenamiento import cargarCheckpoint; _,_,m=cargarCheckpoint('Resultados_Experimentos/entrenamiento_final_brisc_definitivo/Resultados/entrenar_modelo_final_3/modelo_final.pt'); assert m['fold_validacion'] is None and m['seleccion']['id_configuracion']=='c034' and m['dimension_embedding']==1024; print(m['seleccion']['id_configuracion'], m['dimension_embedding'])"
+```
 
-Quedan pendientes la ejecución del EDA definitivo y del entrenamiento, la interpretación de CV, la selección efectiva, el ajuste final, la adaptación del evaluador con el test oficial, el análisis de errores y el notebook académico. El enunciado requiere justificar la métrica y comparar mediante validación cruzada al menos cuatro modelos con búsqueda de hiperparámetros. La configuración cubre esa comparación, y los resultados y su interpretación necesitan ejecuciones reales.
+### B. Evaluar sobre el test oficial
+
+`configuraciones/evaluacion_final_brisc.json` apunta al nombre de salida anterior, con importación desde su experimento 3. Si guardas el entrenamiento en otra carpeta, cambia `experimentos.1.ruta_run_origen` en la configuración de evaluación. El experimento 6 de la comparación suministra las dos baselines. Antes del ajuste definitivo, `--check` comprueba la estructura del grafo y los tipos declarados. La importación requiere los archivos del entrenamiento y valida sus hashes al ejecutarse.
+
+```powershell
+python main.py --config configuraciones/evaluacion_final_brisc.json --check --salida Resultados_Experimentos/evaluacion_final_brisc_definitiva
+python main.py --config configuraciones/evaluacion_final_brisc.json --salida Resultados_Experimentos/evaluacion_final_brisc_definitiva
+```
+
+El evaluador produce un NPZ por técnica con las 1.000 predicciones. Los subgrupos consumen solo esos NPZ y el manifest. La comparación entre técnicas es descriptiva. El coste principal permanece en 5. Las figuras y los archivos tabulares se describen en la [guía de experimentos](src/experimentos/README.md#evaluación-final-brisc).
+
+Los pipelines A y B están implementados y verificados con datos sintéticos. Quedan pendientes sus ejecuciones reales, la interpretación de test, el notebook académico y la documentación de resultados finales.
 
 ## Pruebas
 
-Las pruebas aíslan el cálculo de métricas, la geometría, los contratos y los gráficos. La suite incluye la integración del EDA, el bloqueo de particiones con duplicados, la reimportación de artefactos, la comparación y el ajuste final con cabezas de juguete y backbones de prueba. Cada ejecución de integración usa un conjunto temporal de 72 imágenes de train y 12 de test sintéticas o una variante sintética con duplicados.
+Las pruebas aíslan el cálculo de métricas, la geometría, los contratos y los gráficos. La suite incluye la integración del EDA, el bloqueo de particiones con duplicados, la reimportación de artefactos, la comparación, el ajuste final, la inferencia sobre test sintético y la reimportación de predicciones para subgrupos con cabezas de juguete y backbones de prueba. Cada ejecución de integración usa un conjunto temporal de 72 imágenes de train y 12 de test sintéticas o una variante sintética con duplicados.
 
 ```bash
 python -m pytest -q --basetemp .pytest_cache/brisc-tests
