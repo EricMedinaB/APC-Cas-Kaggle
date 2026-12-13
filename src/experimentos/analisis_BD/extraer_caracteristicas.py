@@ -18,23 +18,13 @@ from src.experimentos.analisis_BD.resultados_eda import (
     procedencia, publicarArtefactos, resumenNumerico, salidasPrevistas,
 )
 from src.experimentos.experimento_base import ExperimentoBase
+from src.utils.caracteristicas_brisc import CARACTERISTICAS, FAMILIAS, VERSION_CARACTERISTICAS
 from src.utils.utils_brisc import ERRORES_IMAGEN, UMBRAL_OSCURO, abrirJPEG, rutaImagen
 
 LADO_MAYOR = 256
 NIVELES_GLCM = 16
 DESPLAZAMIENTOS_GLCM = ((0, 1), (1, 0), (1, 1), (1, -1))
 UMBRAL_GRADIENTE = 20.0
-VERSION_CARACTERISTICAS = "brisc-visuales-v1"
-FAMILIAS = {
-    "intensidades": ("intensidad_media", "intensidad_desviacion", "intensidad_mediana",
-                     "intensidad_p05", "intensidad_p25", "intensidad_p75", "intensidad_p95"),
-    "contraste_y_entropia": ("intensidad_ric", "contraste_p05_p95", "entropia"),
-    "fondo_y_region_no_oscura": ("fraccion_negra", "fraccion_oscura", "fraccion_blanca", "fraccion_no_oscura",
-                                "region_media", "region_desviacion", "region_entropia"),
-    "textura": ("glcm_contraste", "glcm_homogeneidad", "glcm_energia", "glcm_correlacion"),
-    "gradientes": ("gradiente_medio", "gradiente_desviacion", "densidad_contornos"),
-}
-CARACTERISTICAS = tuple(c for familia in FAMILIAS.values() for c in familia)
 CONFIGURACION = {
     "version": VERSION_CARACTERISTICAS, "grises": "Pillow L, intensidad de 0 a 255",
     "umbral_oscuro": UMBRAL_OSCURO, "lado_mayor_px": LADO_MAYOR, "interpolacion": "bilineal",

@@ -6,11 +6,13 @@ from pathlib import Path
 from time import perf_counter
 
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator, StrMethodFormatter
 import numpy as np
 
 from models.mod_resultados import ResultadosEstadisticasBD
 from src.experimentos.analisis_BD.resultados_eda import (
-    COLORES_DIAGNOSTICO, COLORES_PLANO, COLORES_SPLIT, barras, completitud, guardarFigura,
+    COLORES_DIAGNOSTICO, COLORES_ESTADO, COLORES_PLANO, COLORES_SPLIT, barras, completitud,
+    etiquetarRecuentos, guardarFigura,
     manifestContexto, mapaCalor, porcentaje, procedencia, publicarArtefactos, resumenNumerico, salidasPrevistas,
 )
 from src.experimentos.experimento_base import ExperimentoBase
@@ -25,6 +27,7 @@ JSON = (
 )
 GRUPOS = {"split": SPLITS, "tumor_label": DIAGNOSTICOS, "plane_code": tuple(PLANOS)}
 ORIENTACIONES = ("cuadrada", "horizontal", "vertical")
+COLORES_ORIENTACION = dict(zip(ORIENTACIONES, ("#476781", "#a57b2f", "#745593")))
 GEOMETRIA = ("width", "height", "pixeles")
 
 
@@ -213,24 +216,32 @@ def _graficarDistribuciones(documentos, contexto, formato):
 
 def _graficarGeometria(filas, contexto, formato):
     for campo, titulo in (("resolucion", "Resoluciones exactas (píxeles)"), ("proporcion", "Proporciones exactas")):
-        categorias = [r["valor"] for r in distribucion((r[campo] for r in filas), len(filas))[:7]]
+        frecuentes = distribucion((r[campo] for r in filas), len(filas))[:7]
+        categorias = [r["valor"] for r in frecuentes]
         grupos = [(s, d) for s in SPLITS for d in DIAGNOSTICOS]
-        espectro = []
+        espectro, recuentos, etiquetas = [], [], []
         for s, d in grupos:
             datos = [r[campo] for r in filas if (r["split"], r["tumor_label"]) == (s, d)]
             cuentas = Counter(datos)
-            espectro.append([porcentaje(cuentas[c], len(datos)) or 0 for c in categorias] + [
-                porcentaje(sum(v for c, v in cuentas.items() if c is not None and c not in categorias), len(datos)) or 0,
-                porcentaje(cuentas[None], len(datos)) or 0,
-            ])
-        figura, (ax, global_ax) = plt.subplots(1, 2, figsize=(13, 5), width_ratios=(2, 1), layout="constrained")
-        mapaCalor(figura, ax, espectro, [f"{s} · {d}" for s, d in grupos],
-                  categorias + ["Otras", "Sin dato"], f"{titulo} por split y diagnóstico",
-                  vmax=100, unidad="% del grupo")
-        frecuentes = distribucion((r[campo] for r in filas), len(filas))[:7]
-        barras(global_ax, [r["valor"] for r in frecuentes], [r["n"] for r in frecuentes], "Más frecuentes")
+            otros = sum(n for c, n in cuentas.items() if c is not None and c not in categorias)
+            fila = [cuentas[c] for c in categorias] + [otros, cuentas[None]]
+            recuentos.append(fila)
+            espectro.append([porcentaje(n, len(datos)) for n in fila])
+            etiquetas.append(f"{s} · {d} (n={len(datos):,})")
+        figura, (ax, global_ax) = plt.subplots(1, 2, figsize=(14, 5.5), width_ratios=(2.5, 1), layout="constrained")
+        imagen = mapaCalor(figura, ax, espectro, etiquetas, categorias + ["Otras", "Sin dato"],
+                          f"{titulo} por split y diagnóstico", vmax=100, unidad="% de las imágenes de la fila")
+        # Las celdas grises son grupos vacíos. Solo las frecuencias destacadas llevan texto.
+        for (i, j), pct in np.ndenumerate(np.asarray(espectro, dtype=float)):
+            if pct >= 5:
+                r, g, b, _ = imagen.cmap(imagen.norm(pct))
+                brillo = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                ax.text(j, i, f"{recuentos[i][j]:,}\n{pct:.1f} %", ha="center", va="center",
+                        color="#15222a" if brillo > 0.56 else "white", fontsize=8)
+        barras(global_ax, categorias, [r["n"] for r in frecuentes], "Más frecuentes")
         global_ax.bar_label(global_ax.containers[0], padding=3)
-        global_ax.margins(x=0.15)
+        global_ax.set_xlim(0, max((r["n"] for r in frecuentes), default=1) * 1.22)
+        global_ax.xaxis.set_major_locator(MaxNLocator(integer=True))
         guardarFigura(figura, contexto, f"{campo}_por_split_y_diagnostico", formato)
 
     figura, axes = plt.subplots(1, 3, figsize=(13, 4), layout="constrained")
@@ -271,6 +282,92 @@ def _histogramaSplits(ax, filas, campo, titulo, unidad):
         ax.legend()
 
 
+def _graficarTargetTrain(distribucion_train, contexto, formato):
+    figura, ax = plt.subplots(figsize=(8, 4), layout="constrained")
+    total = distribucion_train["n"]
+    recuentos = [r["n"] for r in distribucion_train["diagnosticos"]]
+    barras(ax, DIAGNOSTICOS, recuentos, f"Distribución del diagnóstico en train (n={total:,})",
+           colores=list(COLORES_DIAGNOSTICO.values()))
+    etiquetarRecuentos(ax, recuentos, total)
+    guardarFigura(figura, contexto, "distribucion_target_train", formato)
+
+
+def _graficarAspectRatio(train, contexto, formato):
+    figura, ejes = plt.subplots(1, 2, figsize=(11, 4), sharex=True, layout="constrained")
+    figura.suptitle("Proporción geométrica en train")
+    datos = [r["aspect_ratio"] for r in train if r["aspect_ratio"] is not None]
+    no_cuadradas = [v for v in datos if v != 1]
+    bajo, alto = min(datos + [0.9]), max(datos + [1.1])
+    escala_log = alto / bajo > 4
+    bins = np.geomspace(bajo, alto, 37) if escala_log else np.linspace(bajo, alto, 37)
+    for ax, valores, titulo in zip(
+        ejes, (datos, no_cuadradas),
+        (f"Todas las proporciones (n={len(datos):,})", f"Imágenes no cuadradas (n={len(no_cuadradas):,})"),
+        strict=True,
+    ):
+        if escala_log:
+            ax.set_xscale("log", base=2)
+            ax.xaxis.set_major_formatter(StrMethodFormatter("{x:g}"))
+        if valores:
+            ax.hist(valores, bins=bins, weights=np.full(len(valores), 100 / len(datos)),
+                    color=COLORES_SPLIT["train"])
+        else:
+            ax.text(0.5, 0.55, "Sin imágenes en este panel", transform=ax.transAxes, ha="center")
+        ax.axvline(1, color="#666666", linestyle="--", label="1:1")
+        ax.set(xlim=(bajo, alto), ylim=(0, None), title=titulo,
+               xlabel="Anchura / altura   ·   vertical < 1   ·   horizontal > 1",
+               ylabel="% del train con dimensiones válidas")
+        ax.legend(loc="upper right")
+    guardarFigura(figura, contexto, "aspect_ratio_train", formato)
+
+
+def _graficarOrientacionTrain(grupos, contexto, formato):
+    figura, (ax, tabla) = plt.subplots(1, 2, figsize=(11, 4), sharey=True,
+                                     width_ratios=(2, 1), layout="constrained")
+    figura.suptitle("Orientación geométrica por diagnóstico en train")
+    por_clase = {g["filtros"]["tumor_label"]: g for g in grupos
+                 if g["filtros"].get("split") == "train" and set(g["filtros"]) == {"split", "tumor_label"}}
+    y = np.arange(len(DIAGNOSTICOS))
+    recuentos = np.array([[r["n"] for r in por_clase[d]["orientaciones"]] for d in DIAGNOSTICOS])
+    totales = recuentos.sum(axis=1)
+    pct = np.divide(recuentos * 100, totales[:, None], out=np.zeros(recuentos.shape), where=totales[:, None] > 0)
+    for j, orientacion in enumerate(ORIENTACIONES):
+        ax.barh(y, pct[:, j], left=pct[:, :j].sum(axis=1), color=COLORES_ORIENTACION[orientacion],
+                label=orientacion.capitalize())
+        for i, total in enumerate(totales):
+            texto = f"{pct[i, j]:.1f} %" if total else "—"
+            tabla.text(j, i, texto, ha="center", va="center")
+    ax.set_yticks(y, [f"{d} (n={n:,})" for d, n in zip(DIAGNOSTICOS, totales, strict=True)])
+    ax.invert_yaxis()
+    ax.set(xlim=(0, 100), xlabel="% con dimensiones válidas dentro de cada diagnóstico")
+    ax.legend(ncols=3, loc="upper center", bbox_to_anchor=(0.5, -0.15))
+    tabla.set(xlim=(-0.5, 2.5))
+    tabla.set_xticks(range(len(ORIENTACIONES)), [o.capitalize() for o in ORIENTACIONES])
+    tabla.xaxis.tick_top()
+    tabla.tick_params(axis="both", length=0, labelleft=False)
+    for borde in tabla.spines.values():
+        borde.set_visible(False)
+    guardarFigura(figura, contexto, "orientacion_geometrica_por_diagnostico_train", formato)
+
+
+def _graficarCompletitud(datos, contexto, formato):
+    figura, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+    titulo = "Completitud de los metadatos"
+    if all(v["valido"]["porcentaje"] == 100 for v in datos.values()):
+        titulo += " · 100 % válidos en todos los atributos"
+    elif all(v["valido"]["porcentaje"] is None for v in datos.values()):
+        titulo += " · Sin registros"
+    acumulado = np.zeros(len(datos))
+    for estado, etiqueta in (("valido", "Válidos"), ("ausente", "Ausentes"), ("invalido", "Inválidos")):
+        valores = [r[estado]["porcentaje"] or 0 for r in datos.values()]
+        ax.barh(list(datos), valores, left=acumulado, color=COLORES_ESTADO[estado], label=etiqueta)
+        acumulado += valores
+    ax.invert_yaxis()
+    ax.set(title=titulo, xlabel="% de filas por atributo", xlim=(0, 100))
+    ax.legend(ncols=3, loc="upper center", bbox_to_anchor=(0.5, -0.13))
+    guardarFigura(figura, contexto, "completitud_metadatos", formato)
+
+
 class ExperimentoEstadisticasBD(ExperimentoBase):
     def obtenerSalidasPrevistas(self):
         return salidasPrevistas(json=JSON)
@@ -284,11 +381,9 @@ class ExperimentoEstadisticasBD(ExperimentoBase):
         formato = self.parametros.formato_graficos
         _graficarDistribuciones(documentos, contexto, formato)
         _graficarGeometria(filas, contexto, formato)
-        figura, ax = plt.subplots(figsize=(8, 5), layout="constrained")
-        datos = documentos[JSON[6]]["grupos"][0]["campos"]
-        validos = [r["valido"]["porcentaje"] or 0 for r in datos.values()]
-        barras(ax, datos, validos, "Completitud de los metadatos", "% de filas válidas")
-        ax.set_xlim(0, 100)
-        guardarFigura(figura, contexto, "completitud_metadatos", formato)
+        _graficarTargetTrain(documentos[JSON[1]]["por_split"]["train"], contexto, formato)
+        _graficarAspectRatio([r for r in filas if r["split"] == "train"], contexto, formato)
+        _graficarOrientacionTrain(documentos[JSON[4]]["grupos"], contexto, formato)
+        _graficarCompletitud(documentos[JSON[6]]["grupos"][0]["campos"], contexto, formato)
         artefactos = publicarArtefactos(Path(contexto.directorio), origen, tablas={}, documentos=documentos)
         return ResultadosEstadisticasBD(duracion=perf_counter() - inicio, artefactos=artefactos)

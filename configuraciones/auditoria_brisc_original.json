@@ -2,7 +2,7 @@
   "id": 100,
   "global_seed": 42,
   "ruta_dataset": "../brisc2025",
-  "ruta_manifest": "../bisrc_manifest/manifest.csv",
+  "ruta_manifest": "../brisc_manifest/manifest.csv",
   "mostrar_imagenes": false,
   "politica_resultados": "blando",
   "decisiones_vinculadas": ["DEC-001"],

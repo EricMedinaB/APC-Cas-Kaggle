@@ -20,6 +20,8 @@ Cada clave es el nombre del archivo con su extensión o el nombre del directorio
 - Las asociaciones numéricas incluyen el soporte de cada pareja. Las categóricas incluyen ambas distribuciones condicionadas. Los tamaños de efecto se acompañan de estadísticas de grupo.
 - El CSV de folds contiene `relative_path` y `fold`, numerado desde cero. Para una iteración, ese número identifica las imágenes de validación y los demás números identifican su complemento de entrenamiento.
 
+Las figuras de estadísticas distinguen el target y la geometría de train de la comparación descriptiva de los splits oficiales. Los mapas de resolución y proporción muestran los recuentos y porcentajes en celdas que representan al menos el 5 % de la fila. El denominador es el total de imágenes de ese diagnóstico y split. Las barras de orientación usan las imágenes del diagnóstico con dimensiones válidas e indican ese número junto a cada clase.
+
 Las rutas y parámetros comunes están documentados en el [README principal](../../README.md). El [protocolo DEC-001](../../decisiones/DEC-001_protocolo_brisc.md) fija las definiciones y el tratamiento de los valores ausentes.
 
 ## ExperimentoImportarArtefactos

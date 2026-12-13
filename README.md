@@ -19,27 +19,27 @@ Copia las imágenes de clasificación de Kaggle con su división original y sus 
 
 ```text
 brisc2025/{train,test}/{glioma,meningioma,no_tumor,pituitary}/brisc2025_<split>_<index>_<tumor>_<view>_t1.jpg
-bisrc_manifest/{manifest.csv,manifest.json,manifest.csv.sha256,manifest.json.sha256,README.md}
+brisc_manifest/{manifest.csv,manifest.json,manifest.csv.sha256,manifest.json.sha256,README.md}
 ```
 
-`bisrc_manifest` contiene el manifiesto canónico del repositorio. `brisc_manifest`, cuando está presente, conserva la exportación original de los autores. En los archivos de clasificación locales el código de la clase `no_tumor` es `no`.
+`brisc_manifest` contiene el manifiesto canónico del repositorio. `brisc_manifest_original/` conserva la exportación de referencia de los autores. En los archivos de clasificación locales el código de la clase `no_tumor` es `no`.
 
 ## Ejecución mediante main.py
 
 Generación del manifiesto canónico y auditoría inicial de los datos originales.
 
 ```bash
-python scripts/generar_manifest.py brisc2025 bisrc_manifest
+python scripts/generar_manifest.py brisc2025 brisc_manifest
 python main.py --config configuraciones/auditoria_brisc_original.json --check
 python main.py --config configuraciones/auditoria_brisc_original.json
 ```
 
-El generador reconstruye dimensiones, tamaños y SHA-256 de cada archivo físico. Guarda CSV y JSON equivalentes y una firma de cada archivo completo. Si cambia un manifiesto existente, archiva la versión anterior en `copias_manifest/`. La salida de consola y el código de retorno distinguen generación sin avisos (0), fallo del comando (1) y generación con problemas de entrada (2). Las imágenes JPG defectuosas siguen siendo rastreables en el manifiesto y en la auditoría.
+El generador reconstruye dimensiones, tamaños y SHA-256 de cada archivo físico. Guarda CSV y JSON equivalentes y una firma SHA-256 de los bytes completos de cada archivo. El generador escribe ambos formatos en UTF-8 con saltos LF y Git conserva sus bytes al hacer checkout. Si cambia un manifiesto existente, archiva la versión anterior en `copias_manifest/`. La salida de consola y el código de retorno distinguen generación sin avisos (0), fallo del comando (1) y generación con problemas de entrada (2). Las imágenes JPG defectuosas siguen siendo rastreables en el manifiesto y en la auditoría.
 
 La fase de depuración se decidirá a partir de la auditoría. Cuando exista una versión revisada, conserva su test oficial y configura conjuntamente `ruta_dataset` y `ruta_manifest`. Estos comandos usan las rutas de ejemplo de `eda_brisc.json`.
 
 ```bash
-python scripts/generar_manifest.py datos/brisc2025_depurado datos/bisrc_manifest_depurado
+python scripts/generar_manifest.py datos/brisc2025_depurado datos/brisc_manifest_depurado
 python main.py --config configuraciones/eda_brisc.json --check
 python main.py --config configuraciones/eda_brisc.json
 ```

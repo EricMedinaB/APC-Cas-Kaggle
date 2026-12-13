@@ -9,7 +9,7 @@ import pandas as pd
 
 from models.mod_resultados import ResultadosAuditoriaCalidad
 from src.experimentos.analisis_BD.resultados_eda import (
-    COLORES_DIAGNOSTICO, COLORES_SPLIT, barras, completitud, guardarFigura,
+    COLORES_DIAGNOSTICO, COLORES_ESTADO, COLORES_SPLIT, barras, completitud, etiquetarRecuentos, guardarFigura,
     manifestContexto, procedencia, publicarArtefactos, salidasPrevistas,
 )
 from src.experimentos.contexto_experimento import ContextoExperimento
@@ -43,11 +43,11 @@ def resumirAuditoria(auditoria: AuditoriaBRISC, manifest: ManifestBRISC) -> dict
             })
 
     estados = manifest.estados
-    por_split = {
-        split: completitud([estado for fila, estado in zip(manifest.filas, estados, strict=True)
-                             if fila["split"] == split], CAMPOS_MANIFEST)
-        for split in (*SPLITS, None)
-    }
+    estados_por_split = {split: [] for split in (*SPLITS, "desconocido")}
+    for fila, estado in zip(manifest.filas, estados, strict=True):
+        split = fila["split"]
+        clave = split if split in SPLITS and estado["split"] == "valido" else "desconocido"
+        estados_por_split[clave].append(estado)
     return {
         "estado_calidad": "no_apto" if any(i["severidad"] == "error" for i in incidencias)
                           else "requiere_revision" if incidencias else "apto",
@@ -62,7 +62,8 @@ def resumirAuditoria(auditoria: AuditoriaBRISC, manifest: ManifestBRISC) -> dict
             d: sum(i["tumor_label"] == d for i in afectadas) for d in DIAGNOSTICOS
         } | {"desconocido": sum(i["tumor_label"] is None for i in afectadas)},
         "metadatos": completitud(estados, CAMPOS_MANIFEST),
-        "metadatos_por_split": {s or "desconocido": datos for s, datos in por_split.items()},
+        "metadatos_por_split": {s: completitud(grupo, CAMPOS_MANIFEST)
+                                for s, grupo in estados_por_split.items()},
         "duplicados": auditoria.estadisticas_duplicados, "politica_contenido": POLITICA_CALIDAD,
         "comprobaciones": ["estructura física", "correspondencia del inventario con el CSV",
                            "adjuntos y firmas disponibles", "decodificación JPEG", "contenido básico", "SHA-256 exacto"],
@@ -80,8 +81,9 @@ def _graficar(resumen: dict, contexto: ContextoExperimento, formato: str) -> Non
     barras(ax, [codigo.replace("_", " ") for codigo, _ in top], [n for _, n in top],
            "Incidencias registradas", "Incidencias")
     datos = resumen["imagenes_por_estado"]
-    barras(estados, datos, datos.values(), "Estado por imagen",
-           colores=["#2c886a", "#d59739", "#ac4f4f"])
+    barras(estados, ("Válidas", "En revisión", "Inválidas"), datos.values(), "Estado por imagen",
+           colores=[COLORES_ESTADO["valido"], "#d59739", COLORES_ESTADO["invalido"]])
+    etiquetarRecuentos(estados, list(datos.values()), sum(datos.values()))
     guardarFigura(figura, contexto, "incidencias_y_estado", formato)
 
     figura, ejes = plt.subplots(1, 3, figsize=(13, 4), layout="constrained")
@@ -95,14 +97,27 @@ def _graficar(resumen: dict, contexto: ContextoExperimento, formato: str) -> Non
     barras(ejes[2], [d.replace("_", " ") for d in datos], datos.values(), "Duplicados exactos", "Grupos")
     guardarFigura(figura, contexto, "imagenes_afectadas_y_duplicados", formato)
 
+    _graficarMetadatos(resumen["metadatos"], contexto, formato)
+
+
+def _graficarMetadatos(datos, contexto, formato):
     figura, ax = plt.subplots(figsize=(8, 5), layout="constrained")
-    datos = resumen["metadatos"]
     ausentes = [v["ausente"]["n"] for v in datos.values()]
     invalidos = [v["invalido"]["n"] for v in datos.values()]
-    barras(ax, datos, ausentes, "Metadatos ausentes o inválidos", "Valores", "#b27731")
-    ax.barh(list(datos), invalidos, left=ausentes, color="#a34548", label="Inválidos")
-    ax.containers[0].set_label("Ausentes")
-    ax.legend()
+    titulo = "Metadatos ausentes o inválidos"
+    if any(ausentes) or any(invalidos):
+        barras(ax, datos, ausentes, titulo, "Valores por atributo", COLORES_ESTADO["ausente"])
+        ax.barh(list(datos), invalidos, left=ausentes, color=COLORES_ESTADO["invalido"], label="Inválidos")
+        ax.containers[0].set_label("Ausentes")
+        ax.set_xlim(left=0)
+        ax.legend()
+    else:
+        con_filas = any(v["valido"]["n"] for v in datos.values())
+        mensaje = (f"Todos los valores de los {len(datos)} atributos del manifest son válidos."
+                   if con_filas else "El manifest no contiene registros.")
+        ax.set_title(titulo)
+        ax.set_axis_off()
+        ax.text(0.5, 0.5, mensaje, transform=ax.transAxes, ha="center", va="center")
     guardarFigura(figura, contexto, "metadatos_ausentes_invalidos", formato)
 
 

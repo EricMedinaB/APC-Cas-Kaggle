@@ -7,7 +7,7 @@
 ## Contratos
 
 - `relative_path` es la clave por imagen. Las rutas usan `/` desde la raíz de la versión del dataset. El índice del nombre se comprueba dentro de su split. La secuencia de clasificación es T1 y el código de ausencia de tumor observado es `no`.
-- El CSV es la fuente científica común de la ejecución. El JSON replica sus datos con enteros y valores nulos tipados. Las firmas cubren los archivos completos. Git conserva los bytes de ambas representaciones al hacer checkout.
+- El CSV es la fuente científica común de la ejecución. El JSON replica sus datos con enteros y valores nulos tipados. Las firmas cubren los archivos completos. El directorio canónico es `brisc_manifest/` y la exportación de referencia se conserva en `brisc_manifest_original/`. Git protege los bytes firmados al hacer checkout.
 - `reproducibilidad.json` registra `hash_manifest` junto a la huella física preexistente. Las salidas científicas registran ambas huellas. El CSV visual añade esquema, split y SHA-256 del archivo. Su consumidor valida esas propiedades, las claves únicas, la cobertura de train y la unión uno a uno.
 - La auditoría puede finalizar correctamente con estado de calidad `no_apto`. Los fallos de integridad se registran como incidencias. La generación de folds comprueba esos mismos hechos directamente. Su único resultado de asignación es un CSV `relative_path,fold`.
 

@@ -107,7 +107,8 @@ def guardarCSV(
 
             dataframe.to_csv(
                 fichero,
-                index=index
+                index=index,
+                lineterminator="\n",
             )
 
             # Fuerza la escritura del temporal antes de reemplazar el destino.

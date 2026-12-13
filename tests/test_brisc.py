@@ -18,10 +18,11 @@ from src.experimentos.analisis_BD.correlaciones import (
 )
 from src.experimentos.analisis_BD.estadisticas_bd import calcularEstadisticas
 from src.experimentos.analisis_BD.extraer_caracteristicas import (
-    CARACTERISTICAS, VERSION_CARACTERISTICAS, calcularCaracteristicas, extraerTrain,
+    calcularCaracteristicas, extraerTrain,
 )
 from src.experimentos.analisis_BD.generar_particiones import generarFolds
-from src.utils.auditoria_brisc import auditarDataset
+from src.utils.auditoria_brisc import AuditoriaBRISC, auditarDataset
+from src.utils.caracteristicas_brisc import CARACTERISTICAS, VERSION_CARACTERISTICAS
 from src.utils.utils_brisc import CAMPOS_MANIFEST, cargarManifest, comprobarAcompanantes, geometria, interpretarNombre
 from src.utils.validacion_particiones import ErrorIntegridadParticiones, validarFoldsBRISC
 from conftest import crearEstructura, crearImagen
@@ -33,6 +34,7 @@ def test_manifest_determinista_y_equivalente(sintetico, tmp_path):
     primero = {n: (salida / n).read_bytes() for n in NOMBRES}
     assert generarManifest(sintetico, salida) == []
     assert primero == {n: (salida / n).read_bytes() for n in NOMBRES}
+    assert all(b"\r" not in contenido for contenido in primero.values())
     manifest = cargarManifest(salida / "manifest.csv")
     assert manifest.filas == json.loads(primero["manifest.json"])
     assert len(manifest.filas) == 84
@@ -275,3 +277,26 @@ def test_validacion_folds_y_reproducibilidad(sintetico, tmp_path):
         validarFoldsBRISC(train, folds, hashes | {test: hashes[r1]}, 5)
     with pytest.raises(ErrorIntegridadParticiones, match="Soporte insuficiente"):
         generarFolds(train, 7, 19)
+
+
+def test_resumen_agrupa_splits_desconocidos(tmp_path):
+    ruta = tmp_path / "manifest.csv"
+    con_split = dict.fromkeys(CAMPOS_MANIFEST)
+    with ruta.open("w", encoding="utf-8", newline="") as fichero:
+        escritor = csv.DictWriter(fichero, fieldnames=CAMPOS_MANIFEST)
+        escritor.writeheader()
+        escritor.writerows(con_split | fila for fila in (
+            {"split": "train"},
+            {"split": "test"},
+            {"split": "validacion"},
+            {"split": None},
+            {"split": "test", "relative_path": "train/glioma/brisc2025_train_00001_gl_ax_t1.jpg"},
+        ))
+    manifest = cargarManifest(ruta)
+    assert manifest.filas[2]["split"] == "validacion"
+    resultado = resumirAuditoria(AuditoriaBRISC([], [], [], {}), manifest)
+    por_split = resultado["metadatos_por_split"]
+    assert por_split["train"]["split"]["valido"]["n"] == por_split["test"]["split"]["valido"]["n"] == 1
+    assert por_split["desconocido"]["split"]["invalido"]["n"] == 2
+    assert por_split["desconocido"]["split"]["ausente"]["n"] == 1
+    assert sum(sum(estado["n"] for estado in grupo["split"].values()) for grupo in por_split.values()) == 5

@@ -40,7 +40,7 @@ def _artefacto(registro, clave):
 
 
 def test_pipeline_real_e_importacion(sintetico, tmp_path):
-    directorio_manifest = tmp_path / "bisrc_manifest"
+    directorio_manifest = tmp_path / "brisc_manifest"
     assert not generarManifest(sintetico, directorio_manifest)
     csv_path = directorio_manifest / "manifest.csv"
     config = _configurar(tmp_path, sintetico, csv_path, "eda_brisc.json")
@@ -120,7 +120,7 @@ def test_pipeline_falla_folds_y_publica_auditoria(sintetico, tmp_path):
     train = next((sintetico / "train/glioma").glob("*.jpg"))
     test = next((sintetico / "test/glioma").glob("*.jpg"))
     train.write_bytes(test.read_bytes())
-    manifiesto = tmp_path / "bisrc_manifest"
+    manifiesto = tmp_path / "brisc_manifest"
     generarManifest(sintetico, manifiesto)
     config = _configurar(tmp_path, sintetico, manifiesto / "manifest.csv", "eda_brisc.json", {
         "1": {"id": 1, "type": "auditoria_calidad"},

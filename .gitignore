@@ -1,13 +1,36 @@
-brisc2025/
-/bisrc_manifest/copias_manifest/
-/bisrc_manifest/.generar_manifest.lock
-/bisrc_manifest/.manifest-*/
-!/bisrc_manifest/manifest.csv
-!/bisrc_manifest/manifest.json
-!/bisrc_manifest/manifest.csv.sha256
-!/bisrc_manifest/manifest.json.sha256
+# Datos de BRISC y temporales del generador
+/brisc2025/
+/datos/brisc2025_depurado/
+/brisc_manifest/copias_manifest/
+/brisc_manifest/.generar_manifest.lock
+/brisc_manifest/.manifest-*/
+/datos/brisc_manifest_depurado/copias_manifest/
+/datos/brisc_manifest_depurado/.generar_manifest.lock
+/datos/brisc_manifest_depurado/.manifest-*/
 
-# Cachés de Python y entornos virtuales
+# Ejecuciones y otras salidas generadas
+/Resultados_Experimentos/*
+!/Resultados_Experimentos/.gitkeep
+Resultados/
+outputs/
+runs/
+graficos/
+artefactos_importados/
+checkpoints/
+pesos/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npz
+informe_ejecucion.md
+requirements-freeze.txt
+parametros_pipeline.json
+orden_ejecucion.json
+reproducibilidad.json
+resultados_pipeline.json
+
+# Python, entornos y cachés
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -24,7 +47,7 @@ env/
 .coverage.*
 htmlcov/
 
-# Archivos temporales y cachés locales
+# Archivos temporales y del sistema
 .cache/
 tmp/
 temp/
@@ -56,108 +79,3 @@ secrets.yml
 *.key
 *.p12
 *.pfx
-
-# Datasets y metadatos clínicos en cualquier nivel
-[Dd]ataset[ _-][Rr][Yy][Cc]*
-[Pp]reparacion[ _-][Rr][Yy][Cc]*
-[Dd]atos[ _-]TFM*
-[Mm]etadatos[ _-][Rr][Yy][Cc]*
-[Rr][Yy][Cc][ _-][Mm]etadatos*
-Dataset_RyC/
-Dataset_RyC_metadatos/
-Datos_TFM/
-Preparacion_RyC/
-!/configuraciones/dataset_ryc_analisis_completo.json
-data/
-dataset/
-datasets/
-datos/
-datos_clinicos/
-metadatos/
-metadata/
-anotaciones/
-annotations/
-*.tsv
-*.xlsx
-*.xls
-*.xlsm
-*.parquet
-*.feather
-*.npz
-*.npy
-*.h5
-*.hdf5
-*.mat
-*.sqlite
-*.sqlite3
-*.jsonl
-pacientes*.json
-imagenes*.json
-metadatos*.json
-clinical_metadata.*
-anotaciones*.json
-annotations*.json
-labels*.json
-
-# Imágenes y archivos de imagen médica
-*.png
-*.jpg
-*.jpeg
-*.jfif
-*.tif
-*.tiff
-*.bmp
-*.gif
-*.webp
-*.heic
-*.dcm
-*.dicom
-*.nii
-*.nii.gz
-
-# Pesos y checkpoints de modelos
-checkpoints/
-pesos/
-*.pt
-*.pth
-*.ckpt
-*.safetensors
-*.onnx
-*.weights
-*.pkl
-*.pickle
-*.joblib
-*.bin
-
-# Resultados y artefactos generados por el pipeline
-Resultados/
-Resultados_Experimentos/
-!/Resultados_Experimentos/
-/Resultados_Experimentos/*
-!/Resultados_Experimentos/.gitkeep
-outputs/
-artefactos/
-artifacts/
-graficos/
-predicciones/
-runs/
-*.svg
-informe_ejecucion.md
-requirements-freeze.txt
-parametros_pipeline.json
-orden_ejecucion.json
-reproducibilidad.json
-resultados.json
-resultados_*.json
-resumen_*.json
-estadisticas_*.json
-predicciones_*.json
-contrato_preprocesamiento*.json
-distribuciones_diagnosticos.json
-completitud_metadatos.json
-edad_*.json
-sexo_*.json
-centro_*.json
-dispositivo_*.json
-fototipo_*.json
-pelo_afro_*.json

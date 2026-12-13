@@ -147,6 +147,8 @@ def _validarFila(raw: dict) -> tuple[FilaManifest, dict[str, str]]:
                 estados[campo] = "invalido"
         except ValueError:
             estados[campo] = "invalido"
+            if campo == "split":
+                fila[campo] = valor
 
     def comprobar(campo: str, esperado: str | int) -> None:
         if estados[campo] == "valido" and fila[campo] != esperado:
