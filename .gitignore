@@ -11,6 +11,14 @@
 # Ejecuciones y otras salidas generadas
 /Resultados_Experimentos/*
 !/Resultados_Experimentos/.gitkeep
+
+# ZIP de resultados científicos definitivos
+!/Resultados_Experimentos/auditoria_brisc_definitiva.zip
+!/Resultados_Experimentos/auditoria_brisc_depurado.zip
+!/Resultados_Experimentos/eda_entrenamiento_brisc_definitivo - comprimido.zip
+!/Resultados_Experimentos/entrenamiento_final_brisc_definitivo.zip
+!/Resultados_Experimentos/evaluacion_final_brisc_definitiva.zip
+
 Resultados/
 outputs/
 runs/
