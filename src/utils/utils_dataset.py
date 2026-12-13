@@ -31,7 +31,6 @@ CAMPOS_NPZ = (
 FOTOTIPOS = ("1", "2", "3", "4", "5", "6")
 PATRON_FOTOTIPO = r"([1-6])(?:\.0+)?"
 CATEGORIAS_PELO_AFRO = ("false", "true")
-CARACTERISTICAS_INVARIANTES = frozenset({"sexo", "fototipo", "pelo_afro"})
 _EQUIVALENCIAS_PELO_AFRO = {
     "false": "false", "0": "false", "no": "false",
     "true": "true", "1": "true", "yes": "true", "sí": "true", "si": "true",
@@ -93,20 +92,6 @@ def normalizarPeloAfro(valor: str) -> str | None:
     """Devuelve la categoría canónica, cadena vacía si falta o None si es inválida."""
     texto = valor.strip().casefold()
     return "" if texto in MARCADORES_AUSENCIA else _EQUIVALENCIAS_PELO_AFRO.get(texto)
-
-
-def normalizarCategoriaCaracteristica(campo: str, valor: str | int | float | bool) -> str | int | None:
-    """Interpreta una categoría solicitada usando las convenciones del NPZ."""
-    if campo == "fototipo":
-        coincidencia = re.fullmatch(PATRON_FOTOTIPO, str(valor).strip())
-        return int(coincidencia[1]) if coincidencia else None
-    if campo == "pelo_afro":
-        return (normalizarPeloAfro(str(valor)) or None) if not isinstance(valor, float) else None
-    if not isinstance(valor, str) or valor.strip().casefold() in MARCADORES_AUSENCIA:
-        return None
-    if campo == "sexo" and valor not in SEXOS:
-        return None
-    return valor
 
 
 def rutaRelativa(valor: str, raiz: Path, *, admitir_raiz: bool = False) -> str:

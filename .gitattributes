@@ -1,0 +1,5 @@
+# Las firmas SHA-256 cubren los bytes exactos de estos manifiestos.
+/bisrc_manifest/manifest.csv -text
+/bisrc_manifest/manifest.json -text
+/brisc_manifest/manifest.csv -text
+/brisc_manifest/manifest.json -text

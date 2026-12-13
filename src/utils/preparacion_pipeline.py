@@ -82,6 +82,8 @@ def prepararParametrosPipeline(
 
     datos = parametros.model_dump(mode="python")
     datos["ruta_dataset"] = dataset
+    if parametros.ruta_manifest is not None:
+        datos["ruta_manifest"] = _rutaAbsoluta(parametros.ruta_manifest, directorio_config)
     datos["ruta"] = destino
     return ParametrosPipeline.model_validate(datos)
 
@@ -107,6 +109,14 @@ def validarPreparacionPipeline(parametros: ParametrosPipeline) -> bool:
         ) from exc
 
     print(f"    [OK        ] Dataset accesible: {ruta_dataset}", flush=True)
+
+    if parametros.ruta_manifest is not None:
+        manifest = Path(parametros.ruta_manifest)
+        if manifest.suffix.lower() != ".csv":
+            raise ValueError(f"ruta_manifest debe señalar a un CSV: {manifest}")
+        with manifest.open("rb") as fichero:
+            fichero.read(1)
+        print(f"    [OK        ] Manifest accesible: {manifest}", flush=True)
 
     cuda = torch.cuda.is_available()
     mps = bool(

@@ -12,9 +12,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
-from math import isfinite
 from pathlib import Path
-from typing import get_args
 
 import numpy as np
 import torch
@@ -24,15 +22,14 @@ from torch.utils.data import DataLoader
 
 from models.mod_artefactos import Artefacto
 from models.mod_clasificadores import ADAPTADOR_CLASIFICADOR
-from models.mod_experimentos import CaracteristicaPredicha
 from models.modelos import CampoDiagnostico, Diagnostico2, MapeoClases
 from src.utils.utils_calibracion import (
     ContratoCalibrador, IdentidadPredictor, ReglaDecision, jsonCanonico, leerContratoCalibrador, leerReglaDecision,
 )
-from src.utils.utils_dataset import CAMPOS_NPZ, CATEGORIAS_FIJAS, CLASES_EXPERIMENTALES, leerClasesExperimentales
+from src.utils.utils_dataset import leerClasesExperimentales
 from src.utils.utils_entrenamiento import (
-    FORMATO_CHECKPOINT, FORMATO_CHECKPOINT_DIAGNOSTICO, PERFILES_BACKBONE, ContratoPreprocesamiento,
-    ImagenesPreparadas, convertirEdadAnios, leerCheckpoint, restaurarCheckpoint, verificarHuellasPNG,
+    FORMATO_CHECKPOINT_DIAGNOSTICO, PERFILES_BACKBONE, ContratoPreprocesamiento,
+    ImagenesPreparadas, leerCheckpoint, restaurarCheckpoint, verificarHuellasPNG,
 )
 
 
@@ -150,133 +147,6 @@ class PredictorLineal(PredictorBase):
         if inicio != len(dataset.id_unidad):
             raise ValueError("El número de predicciones neuronales no coincide con las unidades")
         return ResultadoPrediccion(dataset.id_unidad, probabilidades, vocabulario, logits)
-
-
-@dataclass(frozen=True)
-class ModeloCaracteristica:
-    backbone: nn.Module
-    cabeza: nn.Module
-    contrato_imagen: ContratoPreprocesamiento
-    metadata: dict
-    tipo_tarea: str
-    dispositivo: str
-
-    def predecir(
-        self, rutas: Sequence[Path], batch_size: int, num_workers: int, *, huellas_png: Sequence[str] | None = None,
-    ) -> torch.Tensor:
-        imagenes = _imagenesEvaluacion(rutas, self.contrato_imagen, huellas_png)
-        lotes = lotesModeloLineal(
-            self.backbone, self.cabeza, imagenes, self.metadata["dimension_salida"],
-            self.dispositivo, batch_size, num_workers,
-        )
-        salidas = [salida.cpu() for salida in lotes]
-        if not salidas or sum(map(len, salidas)) != len(rutas):
-            raise ValueError("El número de predicciones neuronales no coincide con las imágenes")
-        return torch.cat(salidas)
-
-
-def _validarVocabularioCaracteristica(metadata: dict, tipo_tarea: str) -> None:
-    campo = metadata["caracteristica"]
-    vocabulario = metadata.get("vocabulario")
-    normalizacion = metadata.get("normalizacion_edad")
-    dimension = metadata.get("dimension_salida")
-    if type(dimension) is not int or dimension < 1:
-        raise ValueError("dimension_salida debe ser un entero positivo")
-    if tipo_tarea == "regresion":
-        if dimension != 1 or vocabulario not in ([], ()):
-            raise ValueError("La regresión de edad requiere una salida y vocabulario vacío")
-        convertirEdadAnios(0.0, metadata)
-        desviacion = normalizacion.get("desviacion_edad_train")
-        if desviacion is not None and (type(desviacion) not in (int, float) or not isfinite(desviacion) or desviacion < 0):
-            raise ValueError("desviacion_edad_train debe ser finita y no negativa")
-        return
-    if not isinstance(vocabulario, (list, tuple)) or len(vocabulario) < 2 or dimension != len(vocabulario):
-        raise ValueError("Vocabulario categórico incompatible con dimension_salida")
-    canonicas = dict(CATEGORIAS_FIJAS).get(campo)
-    if campo == "pelo_afro" and all(type(valor) is bool for valor in vocabulario):
-        canonicas = (False, True)
-    for valor in vocabulario:
-        if canonicas is not None:
-            valido = type(valor) is type(canonicas[0]) and valor in canonicas
-        else:
-            valido = type(valor) is str and bool(valor.strip())
-        if not valido:
-            raise ValueError(f"Categoría inválida en el vocabulario de {campo}: {valor!r}")
-    if len(set(vocabulario)) != len(vocabulario):
-        raise ValueError("El vocabulario contiene categorías duplicadas")
-    if normalizacion is not None:
-        raise ValueError("La normalización de edad requiere un modelo de regresión")
-
-
-def tipoTareaCaracteristica(tipo: object, dimension: object) -> str:
-    if tipo == "clasificacion_binaria" and dimension != 2:
-        raise ValueError("La clasificación binaria requiere dos categorías")
-    if tipo in ("clasificacion_binaria", "clasificacion_multiclase", "clasificacion"):
-        return "clasificacion"
-    if tipo == "regresion":
-        return tipo
-    raise ValueError(f"Tipo de tarea auxiliar no soportado: {tipo!r}")
-
-
-def cargarModeloCaracteristica(
-    artefacto: Artefacto, tipo_tarea: str, dispositivo: str = "auto",
-) -> ModeloCaracteristica:
-    """Valida un checkpoint auxiliar completo y restaura sus estados guardados."""
-    if artefacto.tipo != "pt":
-        raise ValueError("Se requiere un artefacto de modelo auxiliar PT")
-    checkpoint = leerCheckpoint(artefacto.ruta)
-    metadata = checkpoint["metadata"]
-    externo = artefacto.metadata
-    if any("diagnostico" in datos for datos in (metadata, externo)) or "caracteristica" not in metadata:
-        raise ValueError("El checkpoint no corresponde a un modelo auxiliar de características")
-    if checkpoint["version_formato"] != FORMATO_CHECKPOINT:
-        raise ValueError("Se requiere un checkpoint auxiliar con el estado completo del backbone (formato 1)")
-    campo = metadata["caracteristica"]
-    if campo not in get_args(CaracteristicaPredicha) or campo not in CAMPOS_NPZ:
-        raise ValueError(f"Característica no soportada: {campo!r}")
-    tarea = tipoTareaCaracteristica(metadata.get("tipo_tarea"), metadata.get("dimension_salida"))
-    if tarea != tipo_tarea or (campo == "edad") != (tarea == "regresion"):
-        raise ValueError("El tipo de tarea del checkpoint es incompatible con la configuración o la característica")
-    if metadata.get("unidad_prediccion", "imagen") != "imagen":
-        raise ValueError("El modelo auxiliar debe predecir por imagen")
-    nombre = metadata.get("backbone")
-    if nombre not in PERFILES_BACKBONE:
-        raise ValueError(f"Backbone auxiliar no soportado: {nombre!r}")
-    dimension = metadata.get("dimension_embedding")
-    if type(dimension) is not int or dimension != PERFILES_BACKBONE[nombre].dimension:
-        raise ValueError("dimension_embedding no coincide con la arquitectura del backbone")
-    _validarVocabularioCaracteristica(metadata, tarea)
-    for datos in (checkpoint, metadata, externo):
-        for clave in ("calibrador", "regla_decision", "threshold", "umbral"):
-            valor = datos.get(clave)
-            if valor is not None and valor is not False and not (isinstance(valor, dict) and valor.get("activo") is False):
-                raise ValueError(f"Componente de inferencia no soportado: {clave}")
-    for clave in (
-        "version_formato", "caracteristica", "tipo_tarea", "backbone", "pesos", "dimension_embedding",
-        "dimension_salida", "vocabulario", "normalizacion_edad", "tipo_modelo", "unidad_prediccion",
-        "preprocesamiento",
-    ):
-        internos = metadata if clave in metadata else checkpoint
-        if clave in externo and clave in internos:
-            declarado, efectivo = externo[clave], internos[clave]
-            if clave == "tipo_tarea":
-                declarado, efectivo = tipoTareaCaracteristica(declarado, metadata["dimension_salida"]), tarea
-            if clave == "vocabulario":
-                declarado, efectivo = json.dumps(declarado), json.dumps(efectivo)
-            if declarado != efectivo:
-                raise ValueError(f"{clave} del artefacto difiere del checkpoint")
-    # La época puede estar disponible en el checkpoint o en los metadatos publicados.
-    epocas = [
-        datos["epoca_seleccionada"] for datos in (checkpoint, metadata, externo) if "epoca_seleccionada" in datos
-    ]
-    if epocas and any(type(epoca) is not int or epoca < 1 or epoca != epocas[0] for epoca in epocas):
-        raise ValueError("La época seleccionada publicada no coincide con el checkpoint")
-    contrato = ContratoPreprocesamiento.model_validate(metadata.get("preprocesamiento"))
-    backbone, cabeza, _ = restaurarCheckpoint(checkpoint, dispositivo)
-    epoca = epocas[0] if epocas else None
-    if epoca is not None:
-        metadata = {**metadata, "epoca_seleccionada": epoca}
-    return ModeloCaracteristica(backbone, cabeza, contrato, metadata, tarea, str(cabeza.weight.device))
 
 
 def _leerMetadata(datos: dict, version: int, artefacto: Artefacto) -> MetadataPredictor:

@@ -35,6 +35,7 @@ class InformacionRun(BaseModel):
     # Dataset
     hash_dataset: str
     manifest_dataset: dict
+    hash_manifest: str | None = None
 
     # Reproducibilidad
     configuracion_determinismo: dict[str, bool | str | None]

@@ -8,9 +8,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from models.mod_experimentos import ParametrosExperimento
+from models.mod_experimentos import ParametrosExperimento, TIPOS_EDA_BRISC
 from models.mod_resultados import RegistroEjecucionExperimento
 from models.modelos import Seed
 
@@ -27,6 +27,7 @@ class ParametrosPipeline(BaseModel):
     id: Annotated[int, Field(ge=0)]
     ruta: Path | str | None = None
     ruta_dataset: Path | str
+    ruta_manifest: Path | str | None = None
     mostrar_imagenes: bool = False
     experimentos: dict[Annotated[int, Field(ge=0)], ParametrosExperimento]
     politica_resultados: PoliticaResultados
@@ -46,6 +47,16 @@ class ParametrosPipeline(BaseModel):
                     f"no coincide con el ID del experimento ({experimento.id})"
                 )
         return experimentos
+
+    @model_validator(mode="after")
+    def validarManifestBRISC(self):
+        if self.ruta_manifest is None and any(
+            exp.type in TIPOS_EDA_BRISC for exp in self.experimentos.values()
+        ):
+            raise ValueError("Los experimentos de EDA BRISC requieren ruta_manifest")
+        if isinstance(self.ruta_manifest, str) and not self.ruta_manifest.strip():
+            raise ValueError("ruta_manifest no puede estar vacía")
+        return self
 
 
 class ResultadosPipeline(BaseModel):

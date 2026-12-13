@@ -27,10 +27,8 @@ REGISTRO_EXPERIMENTOS: dict[str, str] = {
         "src.experimentos.analisis_BD.estadisticas_bd:ExperimentoEstadisticasBD",
     "correlaciones":
         "src.experimentos.analisis_BD.correlaciones:ExperimentoCorrelaciones",
-    "prediccion_caracteristicas":
-        "src.experimentos.analisis_BD.prediccion_caracteristicas:ExperimentoPrediccionCaracteristicas",
-    "evaluar_prediccion_caracteristicas":
-        "src.experimentos.analisis_BD.evaluar_prediccion_caracteristicas:ExperimentoEvaluarPrediccionCaracteristicas",
+    "extraer_caracteristicas":
+        "src.experimentos.analisis_BD.extraer_caracteristicas:ExperimentoExtraerCaracteristicas",
 
     # ===============================
     # ENTRENAMIENTO DE CLASIFICADORES

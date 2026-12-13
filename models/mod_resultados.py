@@ -43,60 +43,24 @@ class ResultadosImportarArtefactos(ResultadosExperimentoBase):
 # ANÁLISIS DE LA BASE DE DATOS
 # ============================
 
-# Auditoría de calidad de datos, imágenes y etiquetas
 class ResultadosAuditoriaCalidad(ResultadosExperimentoBase):
     type: Literal["auditoria_calidad"] = "auditoria_calidad"
 
 
-class ResumenAuditoriaCalidad(BaseModel):
-    """Indicadores globales de calidad; no son el estado del experimento."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    estado_calidad: Literal["apto", "requiere_revision", "no_apto"]
-    total_imagenes: int = Field(ge=0)
-    total_pacientes: int = Field(ge=0)
-    imagenes_legibles: int = Field(ge=0)
-    imagenes_requieren_revision: int = Field(ge=0)
-    porcentaje_imagenes_requieren_revision: float = Field(ge=0, le=100)
-    incidencias_totales: int = Field(ge=0)
-    incidencias_por_severidad: dict[str, int]
-    incidencias_por_categoria: dict[str, int]
-    incidencias_por_codigo: dict[str, int]
-    imagenes_por_diagnostico_1: dict[str, int]
-    imagenes_por_diagnostico_2: dict[str, int]
-    imagenes_por_formato: dict[str, int]
-    pacientes_por_diagnostico_1: dict[str, int]
-    pacientes_por_diagnostico_2: dict[str, int]
-    imagenes_por_paciente: dict[str, float]
-    grupos_duplicados_exactos: int = Field(ge=0)
-    comprobaciones: dict[str, bool]
-
-# Generación de particiones y archivos NPZ/CSV
 class ResultadosGenerarParticiones(ResultadosExperimentoBase):
     type: Literal["generar_particiones"] = "generar_particiones"
 
-# Estadísticas descriptivas de pacientes e imágenes
-class ResultadosEstadisticasBD(ResultadosExperimentoBase):
-    """Publica el resumen y los JSON de los bloques estadísticos activados."""
 
+class ResultadosEstadisticasBD(ResultadosExperimentoBase):
     type: Literal["estadisticas_bd"] = "estadisticas_bd"
 
-# Análisis de correlaciones y asociaciones entre características y diagnósticos
+
+class ResultadosExtraerCaracteristicas(ResultadosExperimentoBase):
+    type: Literal["extraer_caracteristicas"] = "extraer_caracteristicas"
+
+
 class ResultadosCorrelaciones(ResultadosExperimentoBase):
     type: Literal["correlaciones"] = "correlaciones"
-
-# Predicción de características del paciente a partir de imágenes
-class ResultadosPrediccionCaracteristicas(ResultadosExperimentoBase):
-    type: Literal["prediccion_caracteristicas"] = "prediccion_caracteristicas"
-
-
-class ResultadosEvaluarPrediccionCaracteristicas(ResultadosExperimentoBase):
-    type: Literal["evaluar_prediccion_caracteristicas"] = "evaluar_prediccion_caracteristicas"
-    incidencias: dict[str, str] = Field(default_factory=dict)
-
-    def tieneFallos(self) -> bool:
-        return super().tieneFallos() or bool(self.incidencias)
 
 
 # ===============================
@@ -331,9 +295,8 @@ ResultadosExperimento: TypeAlias  = Annotated[
         ResultadosAuditoriaCalidad,
         ResultadosGenerarParticiones,
         ResultadosEstadisticasBD,
+        ResultadosExtraerCaracteristicas,
         ResultadosCorrelaciones,
-        ResultadosPrediccionCaracteristicas,
-        ResultadosEvaluarPrediccionCaracteristicas,
 
         # ===============================
         # ENTRENAMIENTO DE CLASIFICADORES

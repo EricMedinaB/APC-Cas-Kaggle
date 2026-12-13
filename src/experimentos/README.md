@@ -1,54 +1,26 @@
-# Experimentos de alopecIA
+# Experimentos de Cas Kaggle
 
-## Índice
+En la fase BRISC se usan los cinco experimentos de análisis siguientes y el importador de artefactos. Las ramas de entrenamiento y evaluación descritas al final conservan los contratos de alopecIA y requieren adaptación para el nuevo dataset.
 
-- [Introducción](#introducción)
-- [Catálogo de experimentos](#catálogo-de-experimentos)
-- [Cómo utilizar esta documentación](#cómo-utilizar-esta-documentación)
-- [ExperimentoImportarArtefactos](#experimentoimportarartefactos)
-- [ExperimentoAuditoriaCalidad](#experimentoauditoriacalidad)
-- [ExperimentoGenerarParticiones](#experimentogenerarparticiones)
-- [ExperimentoEstadisticasBD](#experimentoestadisticasbd)
-- [ExperimentoCorrelaciones](#experimentocorrelaciones)
-- [ExperimentoPrediccionCaracteristicas](#experimentoprediccioncaracteristicas)
-- [ExperimentoEvaluarPrediccionCaracteristicas](#experimentoevaluarprediccioncaracteristicas)
-- [ExperimentoPreprocesarImagenes](#experimentopreprocesarimagenes)
-- [ExperimentoBaselines](#experimentobaselines)
-- [ExperimentoCompararModelosCongelados](#experimentocompararmodeloscongelados)
-- [ExperimentoCompararEnsembles](#experimentocompararensembles)
-- [ExperimentoEvaluarClasificadores](#experimentoevaluarclasificadores)
-- [Ejemplos de utilización conjunta](#ejemplos-de-utilización-conjunta)
-- [Consideraciones generales](#consideraciones-generales)
+## Contratos del EDA
 
-## Introducción
+Cada clave es el nombre del archivo con su extensión o el nombre del directorio. Todos los experimentos publican `graficos` de tipo `directorio`.
 
-alopecIA estudia imágenes tricoscópicas para diferenciar alopecias cicatriciales y no cicatriciales, con especial atención a los casos cicatriciales. Los experimentos de esta guía permiten revisar la calidad de las imágenes, preparar conjuntos reproducibles, describir sus metadatos y estudiar si determinadas características se asocian con el diagnóstico o se pueden predecir a partir de las imágenes.
+| Tipo | Claves CSV | Claves JSON |
+| --- | --- | --- |
+| `auditoria_calidad` | `inventario_auditado`, `incidencias_calidad` | `duplicados_exactos`, `resumen_auditoria` |
+| `estadisticas_bd` | — | `estadisticas_generales`, `distribuciones_diagnosticos_planos`, `estratificacion`, `estadisticas_resoluciones`, `estadisticas_proporciones`, `estadisticas_tamanos_archivos`, `completitud_metadatos`, `resumen_estadisticas` |
+| `extraer_caracteristicas` | `caracteristicas_imagenes` | `estadisticas_caracteristicas`, `resumen_caracteristicas` |
+| `correlaciones` | — | `correlaciones_numericas`, `asociaciones_categoricas`, `asociaciones_numericas_categoricas`, `correlaciones_por_plano`, `correlaciones_resolucion_comun`, `resumen_correlaciones` |
+| `generar_particiones` | `asignaciones_particiones` | `resumen_particiones` |
 
-Una configuración JSON define qué experimentos ejecuta el pipeline y qué salidas necesita cada uno. Por ejemplo, la auditoría proporciona dos CSV para decidir qué imágenes entran en una partición. El NPZ de esa partición puede servir tanto para calcular estadísticas descriptivas como para estudiar asociaciones.
+- El inventario de calidad cruza las rutas observadas y declaradas e incluye metadatos físicos, legibilidad y estado. Una incidencia es un hecho con su propia severidad. Una imagen puede acumular varias. Los grupos de duplicados se identifican con el hash físico de los bytes.
+- Los descriptivos técnicos se agrupan por split, diagnóstico, plano y sus combinaciones. Las tablas conservan el conjunto completo de resoluciones y proporciones. Las figuras usan una selección común de categorías frecuentes.
+- El CSV visual tiene una fila por imagen de train. Contiene `relative_path` y los descriptores visuales. Los huecos se representan como campos CSV vacíos. Los JSON incluyen cobertura y ejemplos deterministas del conjunto de entrenamiento.
+- Las asociaciones numéricas incluyen el soporte de cada pareja. Las categóricas incluyen ambas distribuciones condicionadas. Los tamaños de efecto se acompañan de estadísticas de grupo.
+- El CSV de folds contiene `relative_path` y `fold`, numerado desde cero. Para una iteración, ese número identifica las imágenes de validación y los demás números identifican su complemento de entrenamiento.
 
-## Catálogo de experimentos
-
-| Experimento | Finalidad | Entrada principal | Salida principal |
-| --- | --- | --- | --- |
-| [Importar artefactos](#experimentoimportarartefactos) | Reutilizar salidas de una ejecución anterior. | Carpeta de la ejecución de origen y registro del productor. | Copias verificadas de las salidas solicitadas. |
-| [Auditoría de calidad](#experimentoauditoriacalidad) | Detectar problemas de estructura, integridad y calidad de imagen. | Directorio de imágenes con estructura canónica. | Inventario, incidencias y resumen de calidad. |
-| [Generar particiones](#experimentogenerarparticiones) | Preparar conjuntos reproducibles, con separación por paciente por defecto. | Directorio de imágenes o NPZ canónico. | NPZ por partición, asignaciones, exclusiones y resumen. |
-| [Estadísticas de la base de datos](#experimentoestadisticasbd) | Describir imágenes, pacientes, diagnósticos y metadatos. | NPZ con los once campos canónicos. | Resumen, JSON por bloque activado y gráficos opcionales. |
-| [Correlaciones](#experimentocorrelaciones) | Estudiar asociaciones entre diagnósticos y atributos, o entre atributos. | NPZ canónico. | Resumen, JSON por pareja seleccionada y gráficos opcionales. |
-| [Predicción de características](#experimentoprediccioncaracteristicas) | Estudiar qué características se pueden predecir con embeddings visuales. | NPZ de imágenes preparadas y contrato JSON del backbone. | Modelo PyTorch y resumen del entrenamiento. |
-| [Evaluar predicción de características](#experimentoevaluarprediccioncaracteristicas) | Medir el rendimiento por imagen de una sonda auxiliar de clasificación o regresión. | Checkpoint auxiliar, NPZ de evaluación y su contrato de preprocesamiento. | Predicciones, cobertura, resumen y un JSON con figuras por estadística habilitada. |
-| [Preprocesar imágenes](#experimentopreprocesarimagenes) | Preparar las fotografías de un conjunto para un backbone preentrenado. | NPZ canónico con acceso a las imágenes originales. | NPZ procesado, contrato JSON y directorio de PNG. |
-| [Baselines](#experimentobaselines) | Entrenar clasificadores de referencia de clase mayoritaria y sondas lineales. | NPZ canónico de train y, por cada backbone seleccionado, NPZ procesado y contrato JSON. | Un artefacto por modelo generado y un resumen del entrenamiento. |
-| [Comparar modelos congelados](#experimentocompararmodeloscongelados) | Comparar backbones y cabezas diagnósticas mediante Grid Search y CV por paciente sobre T. | Pares de NPZ y contratos de folds preparados. | Ranking, resultados por fold y configuración, predicciones OOF y checkpoints seleccionados. |
-| [Comparar ensembles](#experimentocompararensembles) | Comparar combinaciones de predictores y sus miembros individuales mediante CV sobre T. | Un NPZ OOF completo y sus metadatos por predictor. | Ranking, diversidad, resultados por fold y OOF por ensemble. |
-| [Evaluar clasificadores](#experimentoevaluarclasificadores) | Evaluar modelos diagnósticos ya entrenados sobre un conjunto común de muestras. | Modelo principal y NPZ de evaluación con su contrato para predictores neuronales. | Predicciones, resumen y un JSON con figuras por métrica habilitada. |
-
-## Cómo utilizar esta documentación
-
-- **Tipo y parámetros.** Escribe el valor de `type` indicado en cada sección. En el objeto `experimentos`, la clave, por ejemplo `"2"`, debe coincidir con el `id` numérico del paso. Los parámetros de las tablas van en el mismo objeto que `id` y `type`. `dependencias` vale `[]` por defecto y `seed_especifica` hereda la semilla global cuando es `null`.
-- **Clave, tipo y archivo.** La clave lógica identifica una salida dentro de su productor. Por ejemplo, `train` puede ser una clave de tipo `npz` cuyo archivo sea `train.npz`. El tipo es la etiqueta del artefacto y se escribe en minúsculas donde corresponda.
-- **Dependencia y alias.** En `dependencias`, `id_experimento` identifica al productor, `clave` selecciona una salida y `entrada` indica el alias que verá el consumidor. Así, `{"clave": "train", "entrada": "dataset_npz"}` enlaza la salida `train` con el alias `dataset_npz`. Si se omite `entrada` o vale `null`, se usa la clave. Agrupa en una sola dependencia las referencias al mismo productor y usa alias únicos. Una dependencia con `artefactos: []` solo exige que el productor termine con éxito.
-- **Ejemplos.** Los fragmentos de cada sección se insertan dentro de `experimentos` con la clave que corresponde a su ID. El [ejemplo conjunto](#ejemplos-de-utilización-conjunta) incluye un JSON de pipeline completo. Consulta la [guía general de configuración](../../README.md#configuración-del-pipeline) y la [guía de ejecución](../../README.md#ejecución-mediante-mainpy) para los campos comunes y las opciones de la CLI.
+Las rutas y parámetros comunes están documentados en el [README principal](../../README.md). El [protocolo DEC-001](../../decisiones/DEC-001_protocolo_brisc.md) fija las definiciones y el tratamiento de los valores ausentes.
 
 ## ExperimentoImportarArtefactos
 
@@ -56,7 +28,7 @@ Una configuración JSON define qué experimentos ejecuta el pipeline y qué sali
 
 ### Qué hace
 
-Copia archivos o directorios publicados por un experimento de una ejecución anterior. Úsalo para reutilizar un NPZ de particiones, un contrato JSON u otra salida registrada y asignarle una clave en el pipeline actual.
+Copia archivos o directorios publicados por un experimento de una ejecución anterior. Úsalo para reutilizar un CSV de características de BRISC, un contrato JSON u otra salida registrada y asignarle una clave en el pipeline actual.
 
 ### Entradas
 
@@ -79,25 +51,21 @@ Lee la carpeta indicada en `ruta_run_origen`. Debe contener `parametros_pipeline
 | --- | --- | --- | --- |
 | Cada `clave_salida` | El formato original, con el `tipo` solicitado | Una salida prevista por solicitud. Se publica si la copia se verifica. | Copia en `artefactos_importados/<clave_salida><extensión>` para archivos, o en `artefactos_importados/<clave_salida>/` para directorios. Los metadatos incluyen SHA-256 y procedencia. |
 
-### Ejemplo de configuración
+### Reutilizar características BRISC
 
-Fragmento del experimento `5`. Ajusta la ruta a una ejecución en la que el productor `2` haya publicado `dataset_completo`. El [ejemplo de estadísticas con importación](../../configuraciones/ejemplo_estadisticas_bd.json) muestra también el consumidor.
+En la configuración definitiva, sustituye el paso 3 por un importador y conserva su conexión con el paso 4. La ruta es relativa al JSON que contiene este fragmento. El SHA-256 del CSV importado se comprueba junto con las huellas del dataset y del manifest de la ejecución actual.
 
 ```json
 {
-  "id": 5,
+  "id": 3,
   "type": "importar_artefactos",
-  "ruta_run_origen": "../Resultados_Experimentos/ejecucion_particiones",
-  "id_experimento_origen": 2,
+  "ruta_run_origen": "../Resultados_Experimentos/eda_previa",
+  "id_experimento_origen": 3,
   "artefactos_a_importar": [
-    {"clave_origen": "dataset_completo", "clave_salida": "ryc_completo", "tipo": "npz"}
+    {"clave_origen": "caracteristicas_imagenes", "clave_salida": "caracteristicas_imagenes", "tipo": "csv"}
   ]
 }
 ```
-
-### Ejemplo de uso o interpretación
-
-El paso copiaría el NPZ como `artefactos_importados/ryc_completo.npz`. Para usarlo en estadísticas, el consumidor pide la clave `ryc_completo` al experimento `5` y le asigna el alias `dataset_npz`.
 
 ### Consideraciones importantes
 
@@ -106,536 +74,17 @@ El paso copiaría el NPZ como `artefactos_importados/ryc_completo.npz`. Para usa
 - Se puede trasladar una ejecución con ruta original absoluta si se conserva su estructura. La operación copia los recursos solicitados. Las rutas a imágenes externas contenidas dentro de un NPZ o un contrato conservan su valor original y deben seguir siendo válidas para el consumidor.
 - Las solicitudes se procesan individualmente. Un tipo incorrecto, una clave ausente o un hash distinto se registra en `artefactos_fallidos`. Si el registro del productor es inaccesible o incompatible, falla el paso entero.
 
-## ExperimentoAuditoriaCalidad
+## Migración posterior del entrenamiento
 
-**Tipo** `auditoria_calidad`.
-
-### Qué hace
-
-Revisa la organización del dataset y comprueba que las imágenes se puedan abrir. Sirve para localizar archivos dañados, etiquetas inesperadas, identificadores repetidos y otros problemas antes de seleccionar las imágenes. La auditoría conserva los archivos de origen y registra sus hallazgos para revisión.
-
-### Entradas
-
-Usa el directorio obligatorio `ruta_dataset` del pipeline. Espera la estructura `<diagnostico1>/<diagnostico2>/<id_paciente>/<imagen>` y toma las etiquetas de los nombres de carpeta. El ID identifica al paciente en todo el dataset. Funciona sin artefactos de entrada y admite esa organización de carpetas.
-
-### Parámetros
-
-| Parámetro | Tipo | Obligatorio | Valor por defecto | Descripción |
-| --- | --- | --- | --- | --- |
-| `diagnosticos_1_permitidos` | Lista de cadenas | No | `["no_cicatricial", "cicatricial"]` | Nombres aceptados en el primer nivel. Escribe los nombres exactos, incluidas mayúsculas y espacios interiores. |
-| `diagnosticos_2_permitidos` | Lista de cadenas o `null` | No | `null` | Restringe los nombres aceptados en el nivel de subtipos solo en esta auditoría. Con `null` se valida la estructura sin restringir el vocabulario. Las listas explícitas requieren al menos un nombre de carpeta válido, sin duplicados ni espacios en los extremos. |
-| `extensiones_permitidas` | Lista de cadenas | No | `[".jpg", ".jpeg", ".png", ".tif", ".tiff"]` | Extensiones que entran en el inventario. Se convierten a minúsculas y deben ser únicas, con punto seguido de letras ASCII o dígitos. Los demás archivos quedan registrados como incidencias. |
-| `comprobar_duplicados_exactos` | Booleano | No | `true` | Calcula SHA-256 para detectar archivos con contenido idéntico. Al desactivarlo se omite el hash de las imágenes y se mantiene la comprobación de IDs repetidos. |
-| `comprobar_calidad_visual` | Booleano | No | `false` | Activa avisos heurísticos de baja resolución, exposición sospechosa y posible desenfoque. Al desactivarlo quedan vacíos los indicadores visuales. Los umbrales son fijos. |
-
-### Salidas
-
-| Clave del artefacto | Formato | Condición de generación | Contenido |
-| --- | --- | --- | --- |
-| `inventario_auditado` | CSV (`csv`) | Siempre al completar la auditoría. | Una fila por imagen inventariada con ruta relativa, IDs, diagnósticos, dimensiones, formato, modo de color, tamaño, legibilidad, duplicación, indicadores visuales y revisión. |
-| `incidencias_calidad` | CSV (`csv`) | Siempre, con cabecera aunque esté vacío. | Una fila por incidencia. Incluye ruta afectada, alcance (`imagen`, `carpeta` o `dataset`), categoría, código, severidad, descripción y necesidad de revisión. |
-| `resumen_auditoria` | JSON (`json`) | Siempre al completar la auditoría. | Estado de calidad, totales, imágenes legibles o pendientes de revisión, incidencias por código, categoría y severidad, distribuciones diagnósticas y por formato, imágenes por paciente y grupos duplicados. |
-
-Los archivos se llaman `<clave>.csv` o `<clave>.json`, y el descriptor de cada uno incluye su SHA-256.
-
-### Ejemplo de configuración
-
-Fragmento del experimento `1` para un dataset con carpetas `cicatricial` y `no cicatricial`. Ajusta el catálogo de subtipos a las carpetas del conjunto. Hay un [ejemplo de auditoría](../../configuraciones/ejemplo_auditoria.json) y una [configuración específica de Dataset_RyC](../../configuraciones/dataset_ryc_analisis_completo.json).
-
-```json
-{
-  "id": 1,
-  "type": "auditoria_calidad",
-  "diagnosticos_1_permitidos": ["cicatricial", "no cicatricial"],
-  "diagnosticos_2_permitidos": ["LPP", "AA", "FAGA"],
-  "comprobar_duplicados_exactos": true,
-  "comprobar_calidad_visual": true
-}
-```
-
-### Ejemplo de uso o interpretación
-
-Una imagen oscura que se descodifica correctamente puede tener `imagen_legible: true` y `requiere_revision: true`. Busca su ruta en `incidencias_calidad.csv` para conocer el motivo. Una incidencia de carpeta puede marcar también las imágenes descendientes. El paso de particiones puede consumir ambos CSV para aplicar su política de selección.
-
-### Consideraciones importantes
-
-- Siempre se comprueban la estructura, los identificadores, las etiquetas y la descodificación completa. Un archivo vacío o corrupto, un enlace simbólico o un diagnóstico de carpeta fuera del catálogo genera una incidencia crítica. Un archivo con extensión no permitida se informa y queda fuera del inventario. Una discrepancia entre extensión y formato real genera una advertencia para JPEG, PNG y TIFF.
-- Las incidencias que genera el código son `advertencia` o `critica`. El resumen incluye también el contador `informativa`. `estado_calidad` es `no_apto` si hay alguna crítica, `requiere_revision` si solo hay advertencias y `apto` si faltan ambas. El estado de ejecución del pipeline informa si se pudieron generar las salidas, incluso cuando el estado de calidad es `no_apto`.
-- Los duplicados exactos del mismo paciente se marcan como advertencia. Los duplicados entre pacientes o con etiquetas diferentes se marcan como críticos. El hash detecta igualdad de bytes y las figuras visualmente parecidas requieren otra revisión.
-- La comprobación visual señala el lado menor por debajo de 128 píxeles, luminancia media inferior a 30 o superior a 225 y posible desenfoque con varianza del laplaciano inferior a 20 cuando puede calcularla. Son criterios orientativos para revisión humana.
-
-## ExperimentoGenerarParticiones
-
-**Tipo** `generar_particiones`.
-
-### Qué hace
-
-Selecciona las imágenes de un conjunto, reúne sus metadatos y genera un NPZ por partición configurada. Con la separación por paciente activada, todas las imágenes aceptadas del mismo paciente van al mismo conjunto. Los NPZ contienen rutas y metadatos. Los archivos de imagen permanecen en su ubicación.
-
-### Entradas
-
-| Alias | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| — | Directorio | Para `origen: "carpeta"` | Lee `ruta_origen` o, por defecto, `ruta_dataset`. Recorre archivos `.jpg`, `.jpeg`, `.png`, `.tif` y `.tiff`, sin distinguir mayúsculas en la extensión. |
-| `dataset_npz` | `npz` | Para `origen: "npz"` si falta `ruta_origen` | NPZ con exactamente los once [campos canónicos](#npz-canónico), sin rutas de imagen repetidas. Si el descriptor publica `raiz_imagenes`, debe ser una ruta absoluta. Sin ese metadato, se usa `ruta_dataset` para resolver las imágenes. |
-| `csv_pacientes` | `csv` | No | Metadatos de paciente. Se indica mediante el alias o `ruta_csv_pacientes`. |
-| `csv_imagenes` | `csv` | No | Metadatos de cada adquisición. Se indica mediante el alias o `ruta_csv_imagenes`. |
-| `inventario_auditado` | `csv` | Con `incidencias_calidad` | Inventario de la auditoría de la misma raíz de imágenes. |
-| `incidencias_calidad` | `csv` | Con `inventario_auditado` | Incidencias de la misma auditoría. Los dos CSV deben venir de un único productor y el modo `por_centro` es incompatible con ellos. |
-
-Usa una sola vía por archivo, ruta o artefacto. Cuando el descriptor de entrada incluye SHA-256, se contrasta con el archivo. Las cabeceras de los CSV de metadatos son obligatorias y deben ser únicas. Usa UTF-8 y conserva los IDs como texto, incluidos los ceros iniciales.
-
-| CSV | Columnas obligatorias | Columnas adicionales que se utilizan |
-| --- | --- | --- |
-| Pacientes | `id_paciente`, `sexo`, `fecha_nacimiento`, `centro`, `fototipo` | `pelo_afro` |
-| Imágenes | `imagen`, `id_paciente`, `fecha_imagen`, `dispositivo` | `diagnostico1`, `diagnostico2`, `centro` |
-
-En `imagen`, usa la ruta relativa a la raíz o una ruta absoluta dentro de ella. Un nombre de archivo sin directorio se admite si identifica una única imagen. Se rechazan referencias ambiguas, repetidas o ajenas al inventario. `fecha_nacimiento` usa `AAAA-MM-DD`. `fecha_imagen` admite también fecha con hora ISO. Cuando ambas fechas están disponibles, se calcula la edad en años cumplidos para esa imagen. Son válidos `M`, `V`, `M (trans)`, `V (trans)` y los fototipos de `1` a `6` en sus campos respectivos. `pelo_afro` admite `true`, `1`, `yes`, `sí` y `si` para indicar presencia y `false`, `0` y `no` para indicar ausencia de pelo afro. Se ignoran las mayúsculas y los espacios en los extremos. Si se omite la columna, el dato queda como desconocido. Los valores opcionales se pueden dejar vacíos. El centro del CSV de imágenes prevalece sobre el de la carpeta si ambos difieren y se registra un aviso. El centro del paciente completa el centro de adquisición cuando falta.
-
-### Parámetros
-
-| Parámetro | Tipo | Obligatorio | Valor por defecto | Descripción |
-| --- | --- | --- | --- | --- |
-| `origen` | Cadena | No | `"carpeta"` | `carpeta` recorre un directorio. `npz` lee un inventario canónico ya preparado. |
-| `ruta_origen` | Ruta o `null` | Según el origen | `null` | En modo carpeta, sustituye a `ruta_dataset`. En modo NPZ, es obligatoria si falta la entrada `dataset_npz`. |
-| `estructura_directorios` | Cadena | No | `"canonica"` | `canonica` interpreta `diagnostico1/diagnostico2/id_paciente/imagen`. `por_centro` antepone `centro/`. En modo NPZ las etiquetas se leen de sus campos. |
-| `nivel_directorio_incompleto` | Cadena o `null` | No | `null` | En origen carpeta, si queda un único nivel después del diagnóstico principal, `subtipo` lo interpreta como `diagnostico2` y `paciente` como `id_paciente`. Con `null` se intenta deducir con las rutas completas del dataset y los metadatos. Una ambigüedad requiere explicitar el nivel o aportar evidencia en el CSV de imágenes. |
-| `directorios_excluidos` | Lista de cadenas | No | `[]` | Descarta candidatas que tengan alguno de estos nombres en un directorio de su ruta. Usa nombres simples, sin separadores, espacios en los extremos ni componentes `.` o `..`. |
-| `ruta_csv_pacientes` | Ruta o `null` | No | `null` | CSV de pacientes. Alternativa al alias `csv_pacientes`. |
-| `ruta_csv_imagenes` | Ruta o `null` | No | `null` | CSV de imágenes. Alternativa al alias `csv_imagenes`. |
-| `permitir_subconjunto_auditado` | Booleano | No | `false` | Permite que la auditoría incluya imágenes fuera del subconjunto candidato si siguen presentes en la raíz. Las candidatas deben quedar cubiertas, salvo las exclusiones de directorio o los enlaces identificados. Se usa la auditoría completa para resolver duplicados. |
-| `filtros` | Objeto | No | `{}` | Listas no vacías de etiquetas originales admitidas en `diagnostico1` o `diagnostico2`. Para `diagnostico1`, usa `cicatricial` y `no_cicatricial`. |
-| `agrupaciones_clases` | Objeto | No | `{}` | Por campo diagnóstico, define `clase experimental → lista no vacía de etiquetas originales`. Una etiqueta original puede pertenecer a una única clase. |
-| `particiones` | Lista de objetos | No | `train` 0,6, `validacion` 0,2 y `test` 0,2 | Para realizar el reparto, incluye al menos dos objetos con `nombre` y `proporcion`. El nombre determina la clave de salida. Se admite `[]` con `generar_dataset_completo: true`. |
-| `particiones[].nombre` | Cadena | Sí, por objeto | — | Entre 1 y 64 caracteres. Empieza por letra ASCII o dígito y puede contener también guiones y guiones bajos. Los nombres son únicos sin distinguir mayúsculas. Se reservan las claves fijas de salida y los nombres de dispositivo `CON`, `PRN`, `AUX`, `NUL`, `COM0` a `COM9` y `LPT0` a `LPT9`. |
-| `particiones[].proporcion` | Número | Sí, por objeto | — | Estrictamente entre 0 y 1. La suma debe ser 1, con tolerancia absoluta de `1e-9`. |
-| `separar_por_paciente` | Booleano | No | `true` | Agrupa el reparto por paciente y exige un ID utilizable en cada imagen aceptada. Con `false` se reparte por imagen, un paciente puede aparecer en varios conjuntos y se exige `unidad_proporcion: "imagenes"`. |
-| `unidad_proporcion` | Cadena | No | `"pacientes"` | `pacientes` calcula las cuotas por número de pacientes. `imagenes` usa el número de imágenes como objetivo y mantiene los grupos si la separación por paciente está activada. |
-| `estratificar_por` | Cadena | No | `"diagnostico1"` | `diagnostico1`, `diagnostico2` o `ninguno`. Con diagnóstico principal, `cicatricial` mantiene la prioridad antes de convertir la etiqueta en una clase experimental. Con subtipo, se exige una única clase conocida por unidad. Los diagnósticos ausentes forman su propio estrato. |
-| `generar_dataset_completo` | Booleano | No | `false` | Genera el NPZ `dataset_completo` con todas las imágenes aceptadas. |
-| `politica_incidencias` | Cadena | No | `"excluir_no_aptas"` | `excluir_no_aptas` y `solo_advertir` aplican las mismas exclusiones básicas en el código actual. `excluir_con_revision` aplica además los códigos conocidos que requieren revisión y siguen sin resolverse, con el tratamiento específico de duplicados e identidad indicado abajo. |
-| `excluir_codigos_adicionales` | Lista de cadenas | No | `[]` | Excluye por códigos conocidos que consten en la auditoría o en las advertencias heredadas, por ejemplo `resolucion_baja`. Un código desconocido invalida la configuración. |
-
-#### NPZ canónico
-
-Cada array es unidimensional y tiene tantas posiciones como imágenes. Las posiciones con el mismo índice describen la misma imagen. Para generar particiones desde un NPZ se exigen exactamente los once campos y arrays que se puedan leer con `allow_pickle=False`. Las columnas textuales pueden ser Unicode o bytes UTF-8. `edad` y `fototipo` admiten también números de tipo entero o flotante, y `fecha_imagen` admite `datetime64`.
-
-| Campo | Significado en los NPZ generados | Representación |
-| --- | --- | --- |
-| `rutas_imagenes` | Ruta de cada imagen respecto a la raíz publicada en `raiz_imagenes`. | Texto relativo con separadores `/`. |
-| `id_paciente` | Identificador global del paciente. | Texto. Puede estar vacío si se reparte por imagen. |
-| `diagnostico1` | Diagnóstico principal. `no cicatricial` se normaliza a `no_cicatricial`. | Texto. La estratificación principal reconoce `cicatricial` y `no_cicatricial`. |
-| `diagnostico2` | Subtipo diagnóstico. | Texto. |
-| `edad` | Edad en la adquisición, entre 0 y 120 años. | Número flotante, con `NaN` cuando falta. |
-| `sexo` | Sexo registrado. | Texto con las categorías indicadas para el CSV. |
-| `fecha_imagen` | Fecha o fecha y hora de la adquisición. | Texto ISO. |
-| `centro` | Centro asociado a la adquisición. | Texto. |
-| `dispositivo` | Dispositivo de adquisición. | Texto. |
-| `fototipo` | Categoría de fototipo de 1 a 6. | Texto `"1"` a `"6"`. |
-| `pelo_afro` | Presencia de pelo afro del paciente, independiente del fototipo. | Texto `"false"` o `"true"`. |
-
-Los metadatos textuales ausentes se guardan como cadena vacía. También se reconocen marcadores como `NaN`, `N/A`, `NaT`, `null` o `sin dato` al preparar las entradas. En los diagnósticos, `desconocido` y `no_aplicable` se tratan como ausencia. Una ruta debe identificar un archivo bajo la raíz de imágenes.
-
-Tras las exclusiones de calidad y estructura, se aplican los filtros sobre las etiquetas originales. Cada imagen de un paciente debe cumplir todos los campos configurados (AND), con cualquiera de los valores de cada lista (OR). Si una imagen incumple un criterio, se excluyen todas las imágenes de ese paciente que habían superado el control anterior. Una imagen sin ID también queda fuera cuando hay filtros. Las cuotas se calculan sobre el conjunto elegible. Con `filtros: {}` se conserva la población aceptada por el control previo.
-
-La estratificación utiliza las clases experimentales. Las etiquetas que no figuran en el mapping conservan su valor, y los once campos del NPZ mantienen las etiquetas diagnósticas originales. El mapping `etiqueta original → clase experimental` está en `metadata.clases_experimentales` de cada artefacto NPZ y en `resumen_particiones.json`. Al consumir otro NPZ mediante una dependencia del DAG se hereda su mapping. Una agrupación nueva sustituye la del campo correspondiente. Si se abre únicamente el archivo NPZ, consulta el descriptor publicado o el resumen para recuperar el mapping. Con un origen sin mapping y `agrupaciones_clases: {}` se usan las etiquetas originales para el reparto y el entrenamiento.
-
-### Salidas
-
-| Clave del artefacto | Formato | Condición de generación | Contenido |
-| --- | --- | --- | --- |
-| Cada `particiones[].nombre` | NPZ (`npz`) | Siempre, una salida prevista por nombre configurado. | `<nombre>.npz` con las imágenes aceptadas asignadas a esa partición. |
-| `dataset_completo` | NPZ (`npz`) | Solo con `generar_dataset_completo: true`. | `dataset_completo.npz` con todas las imágenes aceptadas tras las exclusiones. |
-| `asignaciones_particiones` | CSV (`csv`) | Siempre. | Ruta, paciente, partición y lista de advertencias por imagen asignada. Si `particiones` está vacía, contiene solo las cabeceras. |
-| `imagenes_excluidas` | CSV (`csv`) | Siempre, con cabecera aunque esté vacío. | Ruta, paciente, diagnósticos, motivos, severidad máxima, origen de la decisión y ruta conservada si corresponde. |
-| `resumen_particiones` | JSON (`json`) | Siempre. | Semilla, entradas, filtros, mapping, recuentos de origen y del conjunto elegible, exclusiones previas y por elegibilidad. Cada partición incluye proporciones, recuentos clínicos y experimentales, distribución y disponibilidad de metadatos, cobertura y estadísticas de imágenes por paciente. |
-
-Los campos `proporcion_real_pacientes` y `proporcion_real_imagenes` expresan fracciones del conjunto elegible. Centro y dispositivo cuentan cada paciente una vez por categoría observada. Sexo, fototipo y pelo afro usan el valor válido del paciente. La edad se cuenta en años cumplidos y, por paciente, se toma la de la primera fecha válida y la menor en caso de empate o de ausencia de fechas. La disponibilidad se informa por separado. La desviación estándar de imágenes por paciente es muestral y figura como `null` si solo hay un paciente identificado.
-
-El descriptor de un NPZ con información de auditoría conserva en `metadata.advertencias_auditoria` los códigos de advertencia por ruta presente. Las dependencias del DAG y `importar_artefactos` permiten conservar esta información. Con un NPZ histórico sin esos metadatos o una ruta directa sin auditoría, el aviso del registro señala que se desconocen las advertencias y que los códigos adicionales solicitados quedan sin comprobar.
-
-### Ejemplo de configuración
-
-**Diagnostico1.** El experimento `2` consume los dos CSV del paso `1` y estratifica por diagnóstico principal sin filtros ni agrupaciones. Configuración completa en el [ejemplo de particiones con auditoría y estadísticas](../../configuraciones/ejemplo_generar_particiones.json).
-
-```json
-{
-  "id": 2,
-  "type": "generar_particiones",
-  "origen": "carpeta",
-  "particiones": [
-    {"nombre": "train", "proporcion": 0.6},
-    {"nombre": "validacion", "proporcion": 0.2},
-    {"nombre": "test", "proporcion": 0.2}
-  ],
-  "separar_por_paciente": true,
-  "estratificar_por": "diagnostico1",
-  "generar_dataset_completo": true,
-  "dependencias": [
-    {
-      "id_experimento": 1,
-      "artefactos": [{"clave": "inventario_auditado"}, {"clave": "incidencias_calidad"}]
-    }
-  ]
-}
-```
-
-### Ejemplo de uso o interpretación
-
-Este paso prevé `train.npz`, `validacion.npz`, `test.npz` y `dataset_completo.npz`. Revisa `resumen_particiones.json` para comparar las proporciones de pacientes solicitadas con las obtenidas y verificar qué estratos faltan en algún conjunto. Para generar únicamente el NPZ del conjunto completo tras las exclusiones, configura `particiones: []` y `generar_dataset_completo: true`.
-
-**Diagnostico2.** El [ejemplo de particiones por subtipo](../../configuraciones/ejemplo_particiones_subtipos.json) genera un NPZ completo y lo consume por el alias `dataset_npz`. Selecciona pacientes no cicatriciales con etiquetas `AA`, `FAGA` o `MAGA` y agrupa `FAGA` y `MAGA` como `AGA`. Ajusta `ruta_dataset` a la carpeta canónica de origen. Sus proporciones son ilustrativas.
-
-### Consideraciones importantes
-
-- Con unidades del mismo peso se cumplen las cuotas globales enteras y se calculan conjuntamente las cuotas por estrato. La cobertura completa de los estratos con suficientes unidades depende también de las plazas disponibles en cada partición. Con pacientes de distinto peso, se pueden mover o intercambiar grupos completos para aproximar las proporciones. `limitaciones_estratificacion` señala estratos ausentes en alguna partición o desviaciones de al menos una unidad de peso. Se necesitan al menos tantas unidades elegibles como particiones.
-- Se rechazan colisiones de ID por cambios de mayúsculas y contradicciones detectables en el sexo, el fototipo, el pelo afro o la fecha de nacimiento de un paciente. Los registros compatibles del CSV de pacientes pueden completar sus valores entre sí. Los valores coherentes de sexo, fototipo y pelo afro completan las imágenes del mismo paciente que carezcan de ellos. También se rechazan conflictos de etiquetas para una misma imagen entre fuentes. Un mismo paciente puede tener varios diagnósticos principales en distintas imágenes. La prioridad de `cicatricial` afecta al estrato del reparto y las etiquetas de cada imagen se conservan.
-- Las exclusiones básicas incluyen imágenes ilegibles, archivos vacíos o corruptos, rutas enlazadas y problemas críticos de estructura o etiquetas que sigan sin resolver. Una auditoría sin cobertura fiable, por ejemplo por un directorio inaccesible, puede bloquear el paso. El experimento comprueba el tamaño registrado de los candidatos auditados y aprovecha los hashes de la auditoría para resolver duplicados. Si solo hay duplicados compatibles del mismo paciente, conserva la primera ruta elegible en orden lexicográfico. Si hay pacientes o etiquetas incompatibles, o identidades sin verificar en el grupo, descarta las candidatas afectadas.
-- El paso comprueba las rutas y los metadatos. La revisión de píxeles y la detección de contenido duplicado se obtienen al añadir la auditoría con las comprobaciones correspondientes.
-
-## ExperimentoEstadisticasBD
-
-**Tipo** `estadisticas_bd`.
-
-### Qué hace
-
-Describe el conjunto de imágenes y pacientes representado en un NPZ. Puedes usarlo para revisar el balance de diagnósticos, la disponibilidad de metadatos y las distribuciones demográficas o de adquisición antes de un análisis posterior.
-
-### Entradas
-
-| Alias | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `dataset_npz` | `npz` | Sí, única entrada | NPZ con los once [campos canónicos](#npz-canónico), incluso con bloques desactivados. Admite campos adicionales con nombres únicos. Los arrays canónicos deben tener igual longitud y tipos compatibles. Lee metadatos a partir del NPZ y admite valores ausentes y conjuntos vacíos. |
-
-### Parámetros
-
-| Parámetro | Tipo | Obligatorio | Valor por defecto | Descripción |
-| --- | --- | --- | --- | --- |
-| `nombre_conjunto` | Cadena | Sí | — | Nombre descriptivo para los resultados. Se recortan los espacios de los extremos y se exige texto. |
-| `calcular_estadisticas_generales` | Booleano | No | `true` | Totales de imágenes y pacientes, distribución y estadísticos de imágenes por paciente. |
-| `calcular_distribuciones_diagnosticos` | Booleano | No | `true` | Distribuciones de ambos diagnósticos y sus combinaciones, cobertura y desbalance. |
-| `calcular_estadisticas_demograficas` | Booleano | No | `true` | Estadísticos de edad y distribuciones de sexo, fototipo y pelo afro por imagen y paciente. |
-| `calcular_estadisticas_centros_dispositivos` | Booleano | No | `true` | Distribuciones de centro y dispositivo y recuentos de pacientes con varias categorías. |
-| `calcular_estadisticas_temporales` | Booleano | No | `true` | Fechas primera y última, fechas válidas, ausentes e inválidas y distribución por periodo. |
-| `calcular_completitud_metadatos` | Booleano | No | `true` | Completitud por campo y variabilidad de metadatos por paciente. |
-| `intervalos_edad` | Lista de enteros | No | `[0, 18, 30, 40, 50, 60, 70, 80, 120]` | Límites estrictamente crecientes, al menos dos. Cada tramo incluye su límite inferior y el último incluye también el superior. Las edades válidas fuera del rango configurado tienen su propia categoría. |
-| `granularidad_temporal` | Cadena | No | `"anyo"` | `anyo` agrupa por año y `mes` por año y mes. |
-| `generar_graficos` | Booleano | No | `true` | Guarda figuras de los bloques activos si hay al menos uno. |
-| `formato_graficos` | Cadena | No | `"png"` | `png` o `svg`. Se utiliza cuando se generan las figuras. |
-
-Los booleanos se escriben como `true` o `false` en JSON. Desactivar un bloque omite el cálculo, su JSON y sus figuras. Con los seis bloques desactivados se sigue validando el NPZ y se genera únicamente el resumen.
-
-### Salidas
-
-| Clave del artefacto | Formato | Condición de generación | Contenido |
-| --- | --- | --- | --- |
-| `resumen_estadisticas` | JSON (`json`) | Siempre. | Nombre del conjunto, bloques activos e inactivos, opciones y claves previstas y guardadas. |
-| `estadisticas_generales` | JSON (`json`) | `calcular_estadisticas_generales: true`. | Imágenes, pacientes identificados, imágenes sin ID y resúmenes de imágenes por paciente. |
-| `distribuciones_diagnosticos` | JSON (`json`) | `calcular_distribuciones_diagnosticos: true`. | Frecuencias por imagen y paciente, combinaciones en una misma imagen, ausencias, multiplicidad y ratio de desbalance. |
-| `estadisticas_demograficas` | JSON (`json`) | `calcular_estadisticas_demograficas: true`. | Distribuciones demográficas y recuentos de disponibilidad, valores inválidos y contradicciones. |
-| `estadisticas_centros_dispositivos` | JSON (`json`) | `calcular_estadisticas_centros_dispositivos: true`. | Frecuencias, cobertura y multiplicidad por centro y dispositivo. |
-| `estadisticas_temporales` | JSON (`json`) | `calcular_estadisticas_temporales: true`. | Intervalo de fechas, disponibilidad, multiplicidad y distribución por año o mes. |
-| `completitud_metadatos` | JSON (`json`) | `calcular_completitud_metadatos: true`. | Recuentos y porcentajes de presentes, ausentes e inválidos por campo y variación de atributos por paciente. |
-
-Cada artefacto se guarda como `<clave>.json`. En demografía, `totales` recoge el número de imágenes y pacientes identificados. Esos totales son los denominadores de las distribuciones de sexo, fototipo y pelo afro en su unidad de análisis. El sexo se valida con las categorías `M`, `V`, `M (trans)` y `V (trans)`. Cada paciente se asigna a una categoría si tiene un único valor válido, aunque otras imágenes carezcan del dato. Dos valores válidos distintos impiden la asignación y cuentan como contradicción. Los valores inválidos se registran como incidencias independientes. Las frecuencias extremas y el ratio de desbalance se calculan entre categorías observadas.
-
-Las figuras son archivos auxiliares en `graficos/`. Las distribuciones y los estadísticos se dibujan cuando tienen observaciones válidas en al menos un panel. Los indicadores de disponibilidad y completitud se conservan también para características sin observaciones válidas. Las distribuciones categóricas se paginan según el número y la longitud de las etiquetas y mantienen la escala de cada unidad entre páginas. Las frecuencias de imágenes por paciente se muestran en una única figura con eje numérico. Para sexo, fototipo y pelo afro, `demograficas_<campo>.<formato>` muestra la distribución y `demograficas_calidad_<campo>.<formato>` su disponibilidad y consistencia. Con `mostrar_imagenes: true` el pipeline también intenta mostrar cada figura.
-
-### Ejemplo de configuración
-
-Fragmento del experimento `3` para revisar solo demografía y completitud en el `train` del paso `2`. El [ejemplo de estadísticas del repositorio](../../configuraciones/ejemplo_estadisticas_bd.json) activa todos los bloques y consume un NPZ importado.
-
-```json
-{
-  "id": 3,
-  "type": "estadisticas_bd",
-  "nombre_conjunto": "train",
-  "dependencias": [
-    {"id_experimento": 2, "artefactos": [{"clave": "train", "entrada": "dataset_npz"}]}
-  ],
-  "calcular_estadisticas_generales": false,
-  "calcular_distribuciones_diagnosticos": false,
-  "calcular_estadisticas_demograficas": true,
-  "calcular_estadisticas_centros_dispositivos": false,
-  "calcular_estadisticas_temporales": false,
-  "calcular_completitud_metadatos": true,
-  "generar_graficos": true,
-  "formato_graficos": "svg"
-}
-```
-
-### Ejemplo de uso o interpretación
-
-El ejemplo genera tres JSON, `resumen_estadisticas`, `estadisticas_demograficas` y `completitud_metadatos`, y sus figuras activas. Los recuentos de valores ausentes, inválidos y contradictorios acompañan a las distribuciones. Si no hay edades válidas, los estadísticos correspondientes se representan como `null`.
-
-### Consideraciones importantes
-
-- Cada fila cuenta como imagen. Los recuentos de pacientes requieren un ID presente. Un paciente puede contar en varias categorías de diagnóstico, centro, dispositivo o periodo. En esos casos los porcentajes pueden sumar más del 100 %.
-- La edad por paciente se toma de la primera fecha válida entre imágenes con edad válida. En un empate o sin fechas válidas se usa la menor edad válida. Se acepta el intervalo de 0 a 120 años. El sexo por paciente se asigna cuando hay un único valor disponible. Para fototipo y pelo afro se exige una única categoría válida por paciente y se informa de cualquier valor inválido por separado.
-- Las categorías textuales presentes se cuentan tal como aparecen, incluidos los diagnósticos. La normalización de `no cicatricial` a `no_cicatricial` corresponde al generador de particiones. Las fechas de adquisición se validan como ISO y conservan el día local.
-- Si falla la generación de figuras, los JSON pueden existir en disco aunque el experimento quede fallido y el pipeline no publique sus artefactos. Para obtener solo los JSON, configura `generar_graficos: false`.
-
-## ExperimentoCorrelaciones
-
-**Tipo** `correlaciones`.
-
-### Qué hace
-
-Estudia asociaciones bivariantes entre edad, sexo, centro, dispositivo, fototipo o pelo afro y los diagnósticos. También puede comparar dos atributos, por ejemplo centro y dispositivo. Úsalo para localizar patrones y posibles factores de confusión. La cobertura de datos y la unidad de análisis ayudan a interpretar cada asociación. Para atribuir causalidad hace falta otro diseño de estudio.
-
-### Entradas
-
-| Alias | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `dataset_npz` | `npz` | Sí, única entrada | NPZ con exactamente los once [campos canónicos](#npz-canónico), con arrays de igual longitud, sin nombres repetidos y sin pickle. El análisis utiliza los metadatos del NPZ y admite un conjunto vacío. |
-
-Se reconoce el diagnóstico principal `cicatricial` o `no_cicatricial`, incluida la equivalencia `no cicatricial`. El subtipo usa las etiquetas textuales válidas observadas en el NPZ, en orden lexicográfico descendente, y conserva su escritura literal. Las etiquetas mal formadas cuentan como inválidas. Los diagnósticos con los marcadores `desconocido` o `no_aplicable` cuentan como ausentes. El sexo admite `M`, `V`, `M (trans)` y `V (trans)`. El fototipo admite las categorías 1 a 6, incluidos decimales equivalentes como `3.0`. La edad debe estar entre 0 y 120 años. Centro y dispositivo usan las categorías textuales disponibles.
-
-### Parámetros
-
-| Parámetro | Tipo | Obligatorio | Valor por defecto | Descripción |
-| --- | --- | --- | --- | --- |
-| `nombre_conjunto` | Cadena | Sí | — | Etiqueta de los resultados y figuras. Se recortan los espacios de los extremos y se exige texto. |
-| `calcular_edad` | Booleano | No | `true` | Incluye edad, tratada como variable cuantitativa. |
-| `calcular_sexo` | Booleano | No | `true` | Incluye sexo. |
-| `calcular_centro` | Booleano | No | `true` | Incluye centro. |
-| `calcular_dispositivo` | Booleano | No | `true` | Incluye dispositivo. |
-| `calcular_fototipo` | Booleano | No | `true` | Incluye fototipo, tratado como ordinal en la pareja con edad. |
-| `calcular_pelo_afro` | Booleano | No | `true` | Incluye el pelo afro como variable binaria. |
-| `calcular_diagnostico1` | Booleano | No | `true` | Cruza el diagnóstico principal con todos los atributos activados. |
-| `calcular_diagnostico2` | Booleano | No | `true` | Cruza el subtipo con todos los atributos activados. |
-| `calcular_entre_atributos` | Booleano | No | `false` | Añade comparaciones entre atributos según `pares_atributos`. |
-| `pares_atributos` | Lista de parejas o `null` | No | `null` | Requiere `calcular_entre_atributos: true` si se indica una lista. `null` selecciona todas las parejas de atributos activos y `[]` ninguna. Cada pareja contiene dos atributos distintos y activos. Se rechazan diagnósticos, pares repetidos y repeticiones en orden inverso. |
-| `unidad_analisis` | Cadena | No | `"paciente"` | `paciente` agrupa por ID. `imagen` analiza cada fila y condiciona la inferencia a la comprobación de independencia por paciente. |
-| `generar_graficos` | Booleano | No | `true` | Guarda figuras por pareja y resúmenes gráficos. |
-| `formato_graficos` | Cadena | No | `"png"` | `png` o `svg`. |
-| `ajustar_valores_p` | Booleano | No | `true` | Aplica Benjamini–Hochberg conjuntamente a los contrastes con valor p válido de las parejas seleccionadas. Si se desactiva, se conserva el valor p original y el campo ajustado queda en `null`. |
-| `filtros` | Objeto | No | `{}` | Selecciona la población por `sexo`, `diagnostico1`, `diagnostico2`, `centro`, `dispositivo`, `fototipo` o `pelo_afro`. Cada lista es no vacía. Se admite cualquiera de sus categorías y se exigen todos los campos indicados. |
-| `agrupaciones_clases` | Objeto | No | `{}` | Por diagnóstico, define cada clase experimental y su lista de etiquetas clínicas, con la misma sintaxis que Particiones. Las etiquetas sin mapeo se conservan. |
-| `usar_clases_experimentales` | Booleano | No | `false` | Lee el mapeo de `metadata.clases_experimentales` del artefacto `dataset_npz`. Una agrupación explícita sustituye la heredada completa del mismo diagnóstico. |
-
-Se requiere al menos una pareja activa. Para estudiar solo relaciones entre atributos, desactiva ambos diagnósticos y activa al menos una pareja de atributos. Utiliza booleanos JSON `true` o `false`.
-
-Los filtros usan las clases resultantes de las agrupaciones. Por ejemplo, `{"diagnostico2": ["AA", "AGA"]}` admite `AGA` si se agruparon `FAGA` y `MAGA`. Fototipo admite enteros del 1 al 6 y representaciones textuales equivalentes. Para pelo afro se admiten booleanos JSON y las representaciones del NPZ, como `"false"` o `"no"`. Una categoría válida sin casos puede dejar una población vacía. Los mapeos con colisiones o destinos encadenados se rechazan. El resumen avisa si faltan etiquetas originales o se solicita herencia sin mapeo publicado. Los mapeos se aplican en memoria.
-
-### Salidas
-
-| Clave del artefacto | Formato | Condición de generación | Contenido |
-| --- | --- | --- | --- |
-| `resumen_correlaciones` | JSON (`json`) | Siempre. | Configuración, NPZ de origen, parejas solicitadas, cobertura y calidad de datos por unidad, resumen por pareja, limitaciones y familia de ajuste de valores p. |
-| `<atributo>_diagnostico1` | JSON (`json`) | Un archivo por atributo activo si `calcular_diagnostico1: true`. | Cobertura, descripción, prueba, estadístico, tamaño del efecto, valores p y advertencias según los datos disponibles. |
-| `<atributo>_diagnostico2` | JSON (`json`) | Un archivo por atributo activo si `calcular_diagnostico2: true`. | Mismo esquema para el subtipo diagnóstico. |
-| `<atributo_a>_<atributo_b>` | JSON (`json`) | Un archivo por pareja activa de atributos si `calcular_entre_atributos: true`. | Mismo esquema para la asociación entre atributos. |
-
-En las dos claves de diagnóstico, `<atributo>` puede ser `edad`, `sexo`, `centro`, `dispositivo`, `fototipo` o `pelo_afro`. Entre atributos son posibles estas quince claves:
-
-- `edad_sexo`, `edad_centro`, `edad_dispositivo`, `edad_fototipo`, `edad_pelo_afro`
-- `sexo_centro`, `sexo_dispositivo`, `sexo_fototipo`, `sexo_pelo_afro`
-- `centro_dispositivo`, `centro_fototipo`, `centro_pelo_afro`
-- `dispositivo_fototipo`, `dispositivo_pelo_afro`, `fototipo_pelo_afro`
-
-El orden de la clave es fijo. Por ejemplo, `["dispositivo", "centro"]` genera `centro_dispositivo.json`. Toda pareja activa prevé un JSON, incluso sin observaciones completas. Por defecto se prevén doce JSON de parejas y el resumen.
-
-Los gráficos son archivos auxiliares en `graficos/`. Las parejas con observaciones completas muestran barras de composición y mapas de recuentos con porcentajes por fila y columna, o distribuciones y recuentos de edad. La paginación indica página y total, conserva el orden y comparte escalas dentro de cada pareja. Cada mapa admite hasta 20 filas y 12 columnas, y cada figura de edad, hasta 18 grupos. Los porcentajes indefinidos llevan un guion y los positivos menores de 0,1 % se identifican con un límite.
-
-Con gráficos activos se genera `resumen_cobertura.<formato>`. Los otros resúmenes se generan si hay parejas del tipo correspondiente. V de Cramér se muestra en barras si hay menos de seis parejas o se estudia menos de la mitad de las posibles entre las variables activas. La matriz marca las parejas no estudiadas y las no estimables, y distingue los efectos disponibles sin valor p. Los efectos de edad se muestran en paneles separados por estimador.
-
-### Ejemplo de configuración
-
-Fragmento del experimento `4` que estudia los atributos frente al diagnóstico principal en el `train` del paso `2`. El [ejemplo general](../../configuraciones/ejemplo_correlaciones.json) incluye comparaciones entre atributos. El [ejemplo de correlaciones personalizadas](../../configuraciones/ejemplo_correlaciones_personalizadas.json) contiene tres cohortes, M y V, AA y AGA con agrupación explícita, y AA y AGA en M y V con agrupación heredada.
-
-```json
-{
-  "id": 4,
-  "type": "correlaciones",
-  "nombre_conjunto": "train",
-  "dependencias": [
-    {"id_experimento": 2, "artefactos": [{"clave": "train", "entrada": "dataset_npz"}]}
-  ],
-  "calcular_diagnostico2": false,
-  "unidad_analisis": "paciente",
-  "generar_graficos": true,
-  "ajustar_valores_p": true
-}
-```
-
-### Ejemplo de uso o interpretación
-
-Para interpretar `centro_diagnostico1.json`, revisa primero cuántos pacientes tenían ambos datos utilizables. La tabla de contingencia cruza recuentos por centro y diagnóstico. El porcentaje por fila describe la composición diagnóstica dentro del centro. V de Cramér resume la magnitud de la asociación, y el valor p ajustado tiene en cuenta los contrastes válidos de esta ejecución.
-
-| Pareja | Contraste y tamaño del efecto |
+| Consumidor | Contrato heredado que debe adaptarse |
 | --- | --- |
-| Dos variables sin edad | χ² de Pearson mide la separación entre recuentos observados y esperados si hubiera independencia. Con frecuencias esperadas bajas se usa Fisher bilateral exacta en tablas 2 × 2, y χ² de Pearson por Monte Carlo con márgenes fijos en tablas mayores. V de Cramér expresa magnitud entre 0 y 1. En 2 × 2 sin fototipo se informa además Phi con signo según el orden de categorías. |
-| Edad y `diagnostico1` o `pelo_afro` | Mann-Whitney U bilateral compara distribuciones por rangos. Exige al menos dos observaciones por grupo y variación en edad. Un efecto biserial positivo indica que el grupo `cicatricial` o `true`, según la variable, tiende a tener edades mayores. El método del valor p depende del tamaño de muestra y de los empates. |
-| Edad y `diagnostico2`, sexo, centro o dispositivo | Kruskal–Wallis compara las distribuciones por rangos. Exige al menos dos grupos y cinco observaciones por grupo para inferencia, con variación en edad. Épsilon cuadrado de rangos resume la separación global. |
-| Edad y fototipo | Spearman bilateral mide si ambos rangos tienden a subir o bajar juntos. Requiere variación en ambas variables y al menos cuatro observaciones para el contraste. Usa permutaciones hasta 500 observaciones y un contraste asintótico por encima de 500. |
+| `preprocesar_imagenes` | Recibe `dataset_npz` y sus metadatos. Deberá cargar el CSV canónico y seleccionar muestras por `relative_path` y fold. |
+| `baselines` | Lee el NPZ original de train y conjuntos preprocesados; usa campos diagnósticos jerárquicos y metadatos de clases. |
+| `comparar_modelos_congelados` y `datos_comparacion_congelados.py` | Validan folds y comparan datos por paciente, identificadores y metadatos heredados. Deberán trabajar por imagen, con las asignaciones nuevas y el vocabulario BRISC. |
+| `comparar_ensembles` | Alinea predicciones de validación fuera de fold con la identidad y los metadatos de la etapa anterior. |
+| `evaluar_clasificadores` | Lee conjuntos NPZ y checkpoints con diagnósticos jerárquicos y modos de evaluación por paciente. Tendrá que consumir contratos por imagen y reservar test para el modelo seleccionado. |
 
-Para el χ² asintótico, una tabla 2 × 2 requiere que todas las frecuencias esperadas sean al menos 5. En tablas mayores, se exige al menos 1 en cada celda con margen positivo y al menos 5 en el 80 % de ellas. Los márgenes nulos quedan fuera del contraste. Monte Carlo utiliza 9.999 remuestreos y la semilla efectiva del experimento, registrada en `metodo_valor_p`. El valor p es una estimación con resolución mínima de 0,0001. Las categorías escasas siguen identificables en la tabla. Benjamini–Hochberg abarca todos los contrastes de las parejas seleccionadas con un valor p válido.
-
-### Consideraciones importantes
-
-- Por paciente, se agrupan las etiquetas antes de resolver los metadatos de todas las imágenes por ID. Varios valores válidos distintos se consideran ambiguos. El diagnóstico principal clínico conserva la prioridad de `cicatricial`. Si se agrupa ese diagnóstico, varias clases experimentales distintas hacen ambiguo el campo. La edad representativa sigue siendo la del primer día válido, con la menor edad válida como desempate o cuando faltan fechas. Los filtros se aplican después de resolver estas características. Con filtros, la descripción complementaria por imagen incluye todas las fotos de los pacientes elegibles.
-- Por imagen, los filtros se aplican a cada foto. La inferencia se omite si en la población elegible hay IDs repetidos, ausentes o inválidos. Los recuentos de calidad por paciente para esta población usan los metadatos resueltos con todas las fotos originales de cada ID elegible.
-- Los totales originales se conservan. `poblacion` del resumen registra los recuentos originales, elegibles y excluidos por filtros en ambas unidades. `motivos_por_filtro` separa los valores ausentes, inválidos, ambiguos y las categorías no seleccionadas en la unidad principal. Esos recuentos pueden solaparse. Por pareja, `observaciones_potenciales` es el denominador elegible y `observaciones_excluidas` cuenta las filas elegibles sin ambos valores utilizables. `configuracion.agrupaciones_efectivas` conserva el mapeo aplicado.
-- `calculado` indica que se obtuvo un valor p. `solo_descriptivo` indica que hay observaciones completas pero faltan condiciones para la inferencia, por ejemplo por datos constantes, grupos pequeños o dependencia entre imágenes. `no_calculable` indica que la pareja carece de observaciones completas. Consulta `motivo`, la cobertura y los recuentos de ausentes, inválidos y ambiguos. Los motivos pueden solaparse.
-- La exclusión de pacientes con varios centros o dispositivos puede alterar la composición de la muestra. Compara las coberturas antes de interpretar diferencias entre parejas.
-- Si falla la generación de gráficos, pueden quedar JSON escritos sin publicar. Con `generar_graficos: false` se conserva el análisis en JSON.
-
-## ExperimentoPrediccionCaracteristicas
-
-**Tipo** `prediccion_caracteristicas`.
-
-### Qué hace
-
-Entrena una sonda lineal para estudiar si la edad, el sexo, el centro, el dispositivo, el fototipo o el pelo afro se pueden predecir a partir de embeddings tricoscópicos. Un backbone preentrenado y congelado transforma cada imagen preparada en un vector. La cabeza `nn.Linear` aprende a transformar ese vector en un valor de edad o en puntuaciones por categoría. Los pesos del backbone se conservan durante el entrenamiento.
-
-### Entradas
-
-| Alias | Tipo | Obligatorio | Descripción |
-| --- | --- | --- | --- |
-| `train_npz` | `npz` | Sí | NPZ canónico no vacío. `rutas_imagenes` apunta a las imágenes ya preparadas para el backbone. |
-| `train_preprocesamiento` | `json` | Sí | Contrato que describe esas imágenes y contiene el SHA-256 de `train_npz`. |
-| `validacion_npz` | `npz` | Junto con `validacion_preprocesamiento` | NPZ canónico no vacío, con pacientes e imágenes de origen distintos de los de entrenamiento. |
-| `validacion_preprocesamiento` | `json` | Junto con `validacion_npz` | Contrato con el SHA-256 de su NPZ y el mismo perfil de imagen que el entrenamiento. |
-
-Cada NPZ contiene exactamente los once [campos canónicos](#npz-canónico). Todas las filas necesitan un `id_paciente` válido, incluso si más tarde se descartan por su etiqueta. Antes de extraer embeddings se comparan los IDs, la identidad física de los archivos procesados y la procedencia de los NPZ completos. Con contratos v2, la ruta de origen se compara junto a su raíz absoluta y un SHA-256 coincidente identifica una copia exacta aunque cambien el nombre, la raíz, el paciente o el perfil. El diagnóstico indica el tipo de coincidencia, el recuento y hasta ocho ejemplos por tipo. La comparación usa los hashes registrados y funciona aunque los originales ya no estén disponibles.
-
-Con contratos históricos se mantienen las comprobaciones de paciente y archivo físico. Si falta la raíz original, las rutas relativas se comparan cuando los contratos son salidas directas del mismo DAG e identifican el mismo artefacto de origen y el mismo SHA-256 de su NPZ. El resumen avisa de la cobertura limitada para copias binarias cuando falta algún conjunto de hashes. El experimento verifica el hash del NPZ y del JSON cuando el descriptor de entrada lo publica, y siempre vincula cada contrato a su NPZ mediante `sha256_npz`.
-
-#### Contrato de preprocesamiento
-
-Para preparar nuevos conjuntos, utiliza [`ExperimentoPreprocesarImagenes`](#experimentopreprocesarimagenes). Genera contratos v3 con una estrategia geométrica explícita y los identificadores de pesos del checkpoint. Se admiten también v1, v2 y los contratos sin versión guardados en checkpoints. La tabla de pesos inferior corresponde a los contratos sin versión.
-
-| Campo | Contenido requerido |
-| --- | --- |
-| `backbone_objetivo`, `pesos` | Arquitectura e identificador exacto de los pesos. Los perfiles actuales se documentan en `preprocesar_imagenes`. |
-| `resolucion_salida` | Objeto con `ancho` y `alto` enteros positivos y `canales: 3`. Debe coincidir con los archivos y con el perfil. |
-| `formato_imagen`, `modo_color`, `tipo_dato` | `png` o `jpeg` como formato real, `RGB` y `uint8`. Las imágenes deben tener tres canales de 8 bits y carecer de transparencia. |
-| `transformaciones_aplicadas` | Secuencia configurada de orientación, conversión RGB, recorte de marco opcional y operaciones de la estrategia. |
-| `geometria` | Declara estrategia, interpolación y antialias. La evaluación nativa incluye lado corto y CenterCrop. El padding incluye su color. |
-| `recorte_marco` | En v3 indica si se solicitó y conserva los valores de los perfiles utilizados. |
-| `normalizacion_tensor` | Objeto con `aplicada: false`, `media: [0.485, 0.456, 0.406]` y `desviacion: [0.229, 0.224, 0.225]`, en orden RGB. |
-| `sha256_npz` | SHA-256 de los bytes del NPZ asociado, con 64 caracteres hexadecimales en minúsculas. |
-| `raiz_imagenes` | En contratos versionados, `imagenes` junto al JSON de origen. En contratos sin versión admite rutas absolutas y rutas relativas a `ruta_dataset` o a `ruta_run_origen` si el JSON se importó. Si el NPZ publica una raíz, debe resolver al mismo directorio. |
-| `procedencia` | Obligatoria en contratos versionados. Contiene el SHA-256 del NPZ de origen y el mapa `rutas_origen_por_procesada`. Predicción verifica el mapa, el recuento y los nombres en el orden del NPZ procesado. V2 y v3 exigen también `raiz_imagenes_origen` y `sha256_por_ruta_origen` para todas las rutas originales distintas. |
-| `integridad_imagenes` | Obligatoria en v2 y v3. Declara `algoritmo` como `sha256` y un hash en `imagenes_procesadas` por cada ruta del NPZ procesado. |
-
-| Backbone | Identificador de pesos | Resolución de salida | Redimensionado previo declarado |
-| --- | --- | --- | --- |
-| ResNet-50 (`resnet50`) | `IMAGENET1K_V1` | 224 × 224 | Lado corto 256, bilineal. |
-| ViT-Base/16 224 (`vit_b_16`) | `IMAGENET1K_V1` | 224 × 224 | Lado corto 256, bilineal. |
-| ConvNeXt-Base (`convnext_base`) | `IMAGENET1K_V1` | 224 × 224 | Lado corto 232, bilineal. |
-| DINOv2 ViT-Base/14 (`dinov2_vitb14`) | `dinov2_vitb14_lvd142m` | Ambos ejes múltiplos de 14. | Bicúbico, con lado corto al menos igual al lado menor del recorte. |
-
-Los contratos de train y validación deben declarar el mismo backbone, pesos, resolución, formato y normalización. Los contratos v3 pueden declarar geometrías distintas. Con v2 y v3 los entrenadores leen cada PNG del conjunto una vez antes de la extracción para comprobar con los mismos bytes su SHA-256, decodificación, resolución y formato. Esto añade una pasada de E/S proporcional al tamaño de los PNG. Durante la extracción se comprueba la identidad y los atributos del archivo abierto para detectar sustituciones o cambios desde la verificación. El `DataLoader` lee los píxeles, convierte a `float32`, divide por 255 y normaliza por canal. Las épocas de la cabeza usan los embeddings ya extraídos y el SHA-256 se calcula una sola vez por imagen.
-
-### Parámetros
-
-| Parámetro | Tipo | Obligatorio | Valor por defecto | Descripción |
-| --- | --- | --- | --- | --- |
-| `caracteristica` | Cadena | Sí | — | `edad`, `sexo`, `centro`, `dispositivo`, `fototipo` o `pelo_afro`. Se entrena una cabeza para una sola característica. |
-| `categorias_incluidas` | Lista o `null` | No | `null` | Selección de dos o más categorías distintas. Solo se aplica a clasificación. |
-| `backbone` | Cadena | Sí | — | `resnet50`, `vit_b_16`, `convnext_base` o `dinov2_vitb14`. Debe coincidir con el contrato. |
-| `epocas` | Entero | No | `30` | Máximo de épocas de entrenamiento de la cabeza. Mayor que cero. |
-| `batch_size` | Entero | No | `64` | Tamaño de lote para extraer embeddings y entrenar. Mayor que cero. |
-| `learning_rate` | Número | No | `0.001` | Tasa de aprendizaje de AdamW. Finita y mayor que cero. |
-| `weight_decay` | Número | No | `0.0001` | Regularización de AdamW. Finita y mayor o igual que cero. |
-| `early_stopping` | Booleano | No | `true` | Con validación, detiene el entrenamiento cuando la pérdida deja de mejorar durante la paciencia indicada. El mejor checkpoint se selecciona por validación incluso con esta opción desactivada. |
-| `paciencia` | Entero | No | `5` | Épocas consecutivas sin mejora estricta permitidas antes de la parada anticipada. Mayor que cero. |
-| `ponderar_por_paciente` | Booleano | No | `true` | Iguala el peso total de cada paciente dentro de cada partición. Con `false` cada imagen tiene el mismo peso. También afecta a la normalización de edad calculada en train. |
-| `dispositivo_calculo` | Cadena | No | `"auto"` | `auto` elige CUDA si está disponible y CPU en otro caso. `cpu` fuerza CPU y `cuda` exige una GPU CUDA visible para PyTorch. |
-| `num_workers` | Entero | No | `0` | Procesos de carga de imágenes para la extracción de embeddings. Cero carga en el proceso principal. |
-
-Con `null`, sexo, fototipo y pelo afro conservan sus vocabularios canónicos y centro y dispositivo usan las categorías observadas en train. Una selección explícita conserva el orden canónico relativo en los vocabularios fijos y ordena alfabéticamente centros y dispositivos. Sexo usa las etiquetas canónicas, fototipo los enteros del 1 al 6 o sus representaciones numéricas admitidas por el NPZ, y pelo afro admite booleanos JSON y los valores que se normalizan a `"false"` y `"true"`. Centro y dispositivo usan el texto exacto. Se rechazan categorías duplicadas tras normalizar y cualquier selección en la regresión de edad.
-
-La selección se aplica por igual a train y validación. Los solapamientos y las contradicciones válidas de sexo, fototipo o pelo afro dentro de un paciente se comprueban antes del filtro. Train necesita al menos dos categorías observadas y, si se aporta validación, esta debe conservar alguna muestra utilizable. Las categorías seleccionadas sin ejemplos se mantienen en el vocabulario. La ponderación por paciente y `datos.train.distribucion` se calculan sobre las imágenes utilizadas. El resumen distingue los valores ausentes, inválidos o fuera del vocabulario de las exclusiones solicitadas. Registra tanto los pacientes con alguna imagen excluida por configuración como los pacientes que quedan sin imágenes utilizables por ese filtro.
-
-Las advertencias identifican las categorías ausentes, las presentes en validación sin ejemplos de train y las que tienen poco soporte por paciente. Menos de cinco pacientes es un umbral descriptivo. Entre las clases con al menos cinco pacientes se señala una diferencia de diez veces o más respecto a la clase con mayor soporte en esa partición.
-
-### Salidas
-
-| Clave del artefacto | Formato | Condición de generación | Contenido |
-| --- | --- | --- | --- |
-| `modelo_caracteristica` | Checkpoint PyTorch (`pt`) | Previsto al completar el entrenamiento, si se guarda correctamente. | `modelo_caracteristica.pt` contiene el formato de checkpoint, los pesos del backbone y de la cabeza seleccionada, dimensiones, vocabulario o normalización de edad, y el contrato de imagen. |
-| `resumen_entrenamiento` | JSON (`json`) | Previsto al completar el entrenamiento. Su escritura se intenta aunque falle el guardado del modelo. | `resumen_entrenamiento.json` registra característica, backbone y pesos, configuración, semilla, dispositivo, entradas y hashes, muestras utilizadas y descartadas, épocas, pérdidas, selección y motivo de parada, estado del checkpoint y datos de reproducibilidad. |
-
-El resumen guarda en `resultado.sha256_checkpoint` el SHA-256 de los bytes del archivo definitivo. La misma huella identifica el artefacto `modelo_caracteristica`. La figura `graficos/historial_perdidas.png` muestra las pérdidas registradas, marca la época del checkpoint y señala la parada anticipada cuando ocurre en otra época. Se guarda como archivo del experimento fuera del registro de artefactos. `mostrar_imagenes` controla si también se muestra en pantalla.
-
-### Ejemplo de configuración
-
-Fragmento con dos pasos, `6` y `7`, para insertar dentro del objeto `experimentos`. Supone que el productor `1` de la ejecución anterior publicó los dos NPZ de imágenes preparadas y sus contratos, con las claves y tipos indicados. Esas claves identifican artefactos del origen. Sustituye ruta, ID y claves por los de tu ejecución. El [ejemplo del repositorio](../../configuraciones/ejemplo_prediccion_caracteristicas.json) muestra la misma conexión para DINOv2 con `pelo_afro` como objetivo.
-
-```json
-{
-  "6": {
-    "id": 6,
-    "type": "importar_artefactos",
-    "ruta_run_origen": "../Resultados_Experimentos/ejecucion_con_imagenes_preparadas",
-    "id_experimento_origen": 1,
-    "artefactos_a_importar": [
-      {"clave_origen": "train_procesado", "clave_salida": "train_procesado", "tipo": "npz"},
-      {"clave_origen": "contrato_train", "clave_salida": "contrato_train", "tipo": "json"},
-      {"clave_origen": "validacion_procesada", "clave_salida": "validacion_procesada", "tipo": "npz"},
-      {"clave_origen": "contrato_validacion", "clave_salida": "contrato_validacion", "tipo": "json"}
-    ]
-  },
-  "7": {
-    "id": 7,
-    "type": "prediccion_caracteristicas",
-    "caracteristica": "fototipo",
-    "backbone": "resnet50",
-    "batch_size": 32,
-    "early_stopping": true,
-    "dependencias": [
-      {
-        "id_experimento": 6,
-        "artefactos": [
-          {"clave": "train_procesado", "entrada": "train_npz"},
-          {"clave": "contrato_train", "entrada": "train_preprocesamiento"},
-          {"clave": "validacion_procesada", "entrada": "validacion_npz"},
-          {"clave": "contrato_validacion", "entrada": "validacion_preprocesamiento"}
-        ]
-      }
-    ]
-  }
-}
-```
-
-Contrato JSON ilustrativo para el NPZ de entrenamiento del ejemplo. Sustituye el hash por el SHA-256 real de ese NPZ y la raíz por la ubicación de las imágenes. En el ejemplo importado, `imagenes_train` se resuelve desde la ejecución de origen.
-
-```json
-{
-  "backbone_objetivo": "resnet50",
-  "pesos": "IMAGENET1K_V1",
-  "resolucion_salida": {"ancho": 224, "alto": 224, "canales": 3},
-  "formato_imagen": "png",
-  "modo_color": "RGB",
-  "tipo_dato": "uint8",
-  "transformaciones_aplicadas": ["conversion_rgb", "redimensionado", "recorte_central"],
-  "geometria": {"lado_corto": 256, "interpolacion": "bilinear", "antialias": true},
-  "normalizacion_tensor": {
-    "aplicada": false,
-    "media": [0.485, 0.456, 0.406],
-    "desviacion": [0.229, 0.224, 0.225]
-  },
-  "sha256_npz": "0000000000000000000000000000000000000000000000000000000000000000",
-  "raiz_imagenes": "imagenes_train"
-}
-```
-
-### Ejemplo de uso o interpretación
-
-El ejemplo entrena una cabeza con una salida por fototipo, de 1 a 6. El resumen permite comprobar qué categorías estuvieron representadas en train, cuántas imágenes se descartaron y qué época se guardó. Con validación se conserva la primera época que obtiene la pérdida de validación mínima. Si retiras las dos entradas de validación, se ejecutan todas las épocas y se guarda la última.
-
-Para reutilizar el modelo, conserva el archivo `.pt` y su entorno compatible. El cargador `cargarCheckpoint` de `src.utils.utils_entrenamiento` restaura el backbone, la cabeza y los metadatos. La posición de cada puntuación de clasificación corresponde al `vocabulario` guardado. En regresión de edad, recupera los años con la media y escala guardadas, mediante `convertirEdadAnios`. Para aplicar el modelo a otra imagen se requiere el mismo perfil de imagen. La restauración de DINOv2 necesita además el código local de la revisión registrada en el checkpoint, en la caché de PyTorch Hub.
-
-### Consideraciones importantes
-
-- Edad es una regresión con `SmoothL1Loss` sobre edades normalizadas con la media y escala de train. Si la desviación de entrenamiento es casi nula se usa una escala de 1 año. Las características categóricas se entrenan con entropía cruzada. El vocabulario es fijo para sexo, fototipo y pelo afro. En la clasificación binaria las salidas siguen el orden `false`, `true`. En centro y dispositivo se construye a partir de las categorías observadas en train.
-- Se descartan etiquetas ausentes o inválidas y categorías de validación ajenas al vocabulario de train. Se requieren al menos dos categorías observadas en train para clasificar, y muestras utilizables en cada partición suministrada. El NPZ conserva una fila por imagen y la ponderación opcional evita que el número de imágenes por paciente determine su peso total.
-- La verificación de imágenes compartidas identifica el mismo archivo físico aunque se alcance por rutas distintas. Las copias de un archivo en ubicaciones independientes requieren una comprobación de contenido en la preparación de los conjuntos.
-- El entrenamiento necesita los pesos oficiales. PyTorch usa su caché o los descarga si faltan. DINOv2 también requiere el código de la revisión fijada. La extracción conserva los embeddings en RAM y usa lotes en el dispositivo seleccionado.
-- Las pérdidas sirven para seguir el entrenamiento y, con validación, seleccionar la época. La estimación de generalización requiere una evaluación independiente con pacientes reservados.
+Los módulos `utils_dataset.py`, `utils_entrenamiento.py` y las validaciones heredadas de `validacion_particiones.py` todavía sirven a estos consumidores. Las secciones siguientes documentan su contrato anterior.
 
 ## ExperimentoPreprocesarImagenes
 
@@ -710,7 +159,7 @@ python main.py --config configuraciones/ejemplo_preprocesar_imagenes.json --chec
 python main.py --config configuraciones/ejemplo_preprocesar_imagenes.json
 ```
 
-En `prediccion_caracteristicas`, conecta el NPZ y el JSON a `train_npz` y `train_preprocesamiento`, y sus equivalentes de validación. En `baselines`, conecta el train original a `train_npz` y cada par procesado a `train_<backbone>_npz` y `preprocesamiento_<backbone>`. Los evaluadores neuronales reciben `dataset_preprocesado` y `configuracion_preprocesamiento` como `evaluacion_npz` y `evaluacion_preprocesamiento`. Cada predictor debe recibir un tratamiento compatible con su checkpoint. El JSON `geometria_imagenes` documenta el tratamiento por fila.
+En `baselines`, conecta el train original a `train_npz` y cada par procesado a `train_<backbone>_npz` y `preprocesamiento_<backbone>`. Los evaluadores neuronales reciben `dataset_preprocesado` y `configuracion_preprocesamiento` como `evaluacion_npz` y `evaluacion_preprocesamiento`. Cada predictor debe recibir un tratamiento compatible con su checkpoint. El JSON `geometria_imagenes` documenta el tratamiento por fila.
 
 La importación conserva la procedencia y la integridad del descriptor. El NPZ y el contrato v3 importados del mismo productor se pueden usar mientras la raíz publicada de los PNG siga accesible. Las copias independientes conservan la ruta original publicada, por lo que copiar también el directorio de PNG no cambia automáticamente esa raíz.
 
@@ -838,11 +287,11 @@ Tipo JSON `comparar_modelos_congelados`. Compara predictores diagnósticos por i
 
 ### Entradas y dependencias
 
-Usa `generar_particiones` sobre el NPZ de T para obtener K folds de igual proporción, separados por paciente. Prepara cada fold con `preprocesar_imagenes`. Declara por entrada el mismo número de folds, en el mismo orden y a partir de la misma partición original. Cada elemento de `folds` contiene los alias `npz` y `preprocesamiento`, que apuntan respectivamente a `dataset_preprocesado` y `configuracion_preprocesamiento`. Los alias deben aparecer en `dependencias`. Las entradas equivalentes pueden usar los mismos alias.
+El contrato heredado recibe pares NPZ de folds preparados con `preprocesar_imagenes`, procedentes de una división por paciente de alopecIA. Declara por entrada el mismo número de folds, en el mismo orden y a partir de la misma partición original. Cada elemento de `folds` contiene los alias `npz` y `preprocesamiento`, que apuntan respectivamente a `dataset_preprocesado` y `configuracion_preprocesamiento`. Los alias deben aparecer en `dependencias`. Las entradas equivalentes pueden usar los mismos alias.
 
 El contrato JSON determina los pesos compatibles, la geometría y la normalización. Para comparar checkpoints oficiales compatibles de una arquitectura, selecciona el perfil `pesos` en el productor de cada fold. Por ejemplo, ResNet-50 admite `IMAGENET1K_V1` e `IMAGENET1K_V2`. Una entrada mantiene el mismo perfil en todos sus folds. Varias entradas pueden compartir arquitectura y usar distintos pesos o geometrías.
 
-El experimento compara por posición el tamaño, los pacientes, las etiquetas clínicas y, cuando hay procedencia, las rutas y huellas originales. Para contratos históricos que carecen de identidad verificable, se requiere conservar el orden de las filas y el resumen registra la comprobación disponible. Dentro de cada entrada, los pacientes y las rutas procesadas deben ser disjuntos. También se comprueban las rutas originales con la procedencia disponible y los SHA-256 publicados de las imágenes originales. Una copia exacta puede detectarse aunque cambien el paciente y el nombre, sin abrir los originales. Si un contrato histórico carece de hashes, la comprobación se limita a las identidades que permite establecer su procedencia. Los folds pueden registrar distintos dispositivos. Si comparten un identificador de perfil de recorte, su definición debe ser coherente en todos los folds donde aparezca. Los NPZ deben contener etiquetas válidas para el diagnóstico elegido y cada conjunto de entrenamiento debe contener todas las clases. El mapping original a experimental se lee de `metadata.clases_experimentales` de cada artefacto. Para AA frente a AGA, filtra T y agrupa FAGA y MAGA mediante `agrupaciones_clases` en `generar_particiones`.
+El experimento compara por posición el tamaño, los pacientes, las etiquetas clínicas y, cuando hay procedencia, las rutas y huellas originales. Para contratos históricos que carecen de identidad verificable, se requiere conservar el orden de las filas y el resumen registra la comprobación disponible. Dentro de cada entrada, los pacientes y las rutas procesadas deben ser disjuntos. También se comprueban las rutas originales con la procedencia disponible y los SHA-256 publicados de las imágenes originales. Una copia exacta puede detectarse aunque cambien el paciente y el nombre, sin abrir los originales. Si un contrato histórico carece de hashes, la comprobación se limita a las identidades que permite establecer su procedencia. Los folds pueden registrar distintos dispositivos. Si comparten un identificador de perfil de recorte, su definición debe ser coherente en todos los folds donde aparezca. Los NPZ deben contener etiquetas válidas para el diagnóstico elegido y cada conjunto de entrenamiento debe contener todas las clases. El mapping original a experimental se lee de `metadata.clases_experimentales` de cada artefacto.
 
 ### Parámetros
 
@@ -1134,181 +583,3 @@ Para evaluar solo el principal, retira la referencia con alias `baseline_mayorit
 Si un baseline recibido falla al validarse, cargarse o predecir, el resumen lo identifica en `incidencias` y marca `comparacion_completa: false`. El DAG registra `con_fallos` y conserva las salidas de los predictores válidos de acuerdo con su política. Si un productor upstream falla antes de entregar una entrada solicitada, rigen las políticas habituales de dependencias del DAG. Si falla el principal, el resumen queda para diagnóstico y las salidas predictivas previstas se marcan como fallidas.
 
 Las predicciones neuronales pueden variar numéricamente entre CPU y CUDA debido a los algoritmos y la precisión del dispositivo, incluido TF32. La unidad admitida es la imagen. La agregación por paciente, los modelos MIL o ensemble, el ajuste de calibradores, la selección de umbrales y las comparaciones con intervalos de confianza corresponden a ampliaciones posteriores.
-
-## ExperimentoEvaluarPrediccionCaracteristicas
-
-**Tipo** `evaluar_prediccion_caracteristicas`. [Implementación](analisis_BD/evaluar_prediccion_caracteristicas.py).
-
-Evalúa un modelo auxiliar de `prediccion_caracteristicas` con backbone congelado y cabeza lineal. La clasificación admite `sexo`, `fototipo`, `centro`, `dispositivo` y `pelo_afro`. La regresión predice `edad` en años. Frente al evaluador diagnóstico, cada instancia analiza una sola sonda auxiliar y puede añadir su propia referencia de entrenamiento. La capacidad predictiva de una sonda por sí sola no demuestra el uso de esa característica por un clasificador diagnóstico.
-
-### Entradas y procedencia
-
-| Alias | Tipo | Requisito |
-| --- | --- | --- |
-| `modelo` | `pt` | Obligatorio. Salida `modelo_caracteristica` con los estados completos del backbone y la cabeza. |
-| `evaluacion_npz` | `npz` | Obligatorio. Dataset canónico de evaluación, asociado a su contrato de preprocesamiento. |
-| `evaluacion_preprocesamiento` | `json` | Obligatorio para clasificación y regresión. Salida `configuracion_preprocesamiento` del productor de ese NPZ. |
-| `resumen_entrenamiento` | `json` | Obligatorio con `calcular_baseline: true`. Si se incluye sin baseline se verifica y registra su procedencia. |
-
-El DAG permite usar salidas de la misma ejecución o copiarlas mediante `importar_artefactos`. Importa el modelo y su resumen desde el mismo productor de entrenamiento. Se calculan los SHA-256 de las entradas y se comprueba cualquier hash publicado. Para vincular el resumen con el checkpoint se comprueban los metadatos declarados, la procedencia, la identidad del productor, el nombre del checkpoint, la época y la huella del checkpoint cuando está disponible. Con el formato histórico, la identidad del productor y los metadatos coherentes respaldan el vínculo. El resumen de evaluación indica que falta una huella que autentique directamente el checkpoint desde el JSON de entrenamiento.
-
-El checkpoint determina la característica, la arquitectura y el vocabulario. El parámetro `tipo_tarea` permite planificar las salidas antes de abrir el PT. Durante la ejecución se comprueba que coincida con el modelo. Un checkpoint que declara `clasificacion_multiclase` admite dos categorías y se evalúa como clasificación con el mismo procedimiento que uno binario. Se rechazan los modelos diagnósticos, los componentes activos de calibración o decisión personalizados y los checkpoints incompatibles.
-
-### Muestras e inferencia
-
-Se usan las reglas del NPZ canónico para interpretar etiquetas e identificadores. La cobertura distingue etiquetas ausentes, inválidas o contradictorias, categorías válidas excluidas por la selección experimental y categorías desconocidas por el vocabulario entrenado. Registra el índice de fila, paciente, ruta, valor original y motivo. Para sexo, fototipo y pelo afro se comprueba la consistencia por paciente antes de aplicar la selección. Los indicadores describen las categorías admitidas por el modelo. El orden y los tipos del vocabulario se conservan incluso si falta alguna categoría en evaluación. Las categorías canónicas de `pelo_afro` son `"false"` y `"true"`.
-
-Antes de inferir, se resuelve la raíz desde el par NPZ y JSON, se verifica que el SHA-256 del NPZ corresponda al contrato y se compara el tratamiento con el checkpoint mediante las mismas reglas del evaluador diagnóstico. Las imágenes elegibles se decodifican con `ImagenesPreparadas`, se convierten a RGB y se escalan y normalizan una sola vez. Si el contrato o el descriptor publican hashes de PNG, se verifican para las imágenes elegibles. Un ID de paciente inválido, un conjunto vacío, la falta de etiquetas utilizables, una imagen elegible ilegible o una salida neuronal inválida provocan un fallo de evaluación.
-
-El modelo se restaura con sus pesos guardados y se ejecuta en modo de evaluación, sin gradientes y por lotes. Para DINOv2 se requiere el código de la revisión fijada en la caché local de Torch Hub. Se calculan las probabilidades categóricas con softmax y se decide por argmax en orden de vocabulario, sin calibración ni umbrales personalizados. Para edad se conservan las salidas normalizadas y se convierten a años con `salida × escala_edad_train + media_edad_train`. La escala efectiva puede diferir de la desviación del entrenamiento. Cuando el checkpoint contiene huellas de pacientes de entrenamiento o validación, se comprueban contra el NPZ completo antes de filtrar. Se verifica también la disjunción de orígenes cuando los contratos la documentan. Los checkpoints históricos pueden tener procedencia insuficiente para certificar la disjunción de pacientes.
-
-### Baseline interno
-
-- **Clasificación.** `baseline_mayoritaria` utiliza la categoría con más imágenes en `datos.train.distribucion`. Resuelve los empates con la primera categoría del vocabulario. Publica probabilidades deterministas de 1 y 0 y marca los logits como no disponibles.
-- **Regresión.** `baseline_media` utiliza `datos.train.edades.media`, la media descriptiva no ponderada por imagen. La media del checkpoint puede ponderar por paciente y se usa para la desnormalización del modelo.
-
-Ambas referencias usan exclusivamente estadísticas del entrenamiento y predicen sobre las mismas filas elegibles que el modelo. Cuando faltan estadísticas requeridas o la procedencia es incompatible, se registra el fallo en lugar de sustituir la referencia con datos de evaluación.
-
-### Parámetros
-
-| Parámetro | Valor por defecto | Función |
-| --- | --- | --- |
-| `tipo_tarea` | Obligatorio | `clasificacion` o `regresion`. Selecciona las opciones y salidas aplicables. |
-| `calcular_baseline` | `false` | Activa la mayoritaria o la media de entrenamiento, según la tarea. |
-| `batch_size` | `64` | Imágenes por lote de inferencia. |
-| `dispositivo_calculo` | `"auto"` | Selección automática, `"cpu"` o `"cuda"`. |
-| `num_workers` | `0` | Trabajadores de carga de imágenes. |
-| `calcular_<métrica>` | `true` | Activa cada estadística aplicable y su representación gráfica. |
-| `analizar_predicciones`, `analizar_residuos` | `true` | Activa los análisis descriptivos en regresión. |
-| `modalidades_evaluacion` | `["imagen"]` | Comparte las [modalidades y reglas de cobertura por paciente](#modalidades-y-soporte-por-paciente). |
-| `bootstrap` | `null` | Comparte las [opciones de remuestreo y comparación](#bootstrap-agrupado-y-comparaciones). |
-
-Declara solo opciones de la tarea elegida. Con todas las estadísticas desactivadas se conservan predicciones, cobertura con su gráfico y resumen.
-
-### Métricas y gráficos
-
-**Clasificación.** Las métricas y los gráficos usan las [convenciones del evaluador diagnóstico](#salidas-y-gráficos), incluido el macro sobre el vocabulario completo. La cobertura por modalidad, los avisos por soporte y la distinción entre AUPRC trapezoidal y Average Precision siguen el mismo contrato.
-
-**Regresión.** Las barras individuales muestran el valor o `N/D`. La comparativa general usa figuras con escalas separadas por unidad.
-
-| Métricas | Unidad | Interpretación |
-| --- | --- | --- |
-| `mae`, `rmse`, `medae` | Años | Media del error absoluto, raíz del error cuadrático medio y mediana del error absoluto. |
-| `mse` | Años al cuadrado | Media del error cuadrático. |
-| `sesgo` | Años | Media de la predicción menos el valor real. Un resultado positivo indica sobreestimación y uno negativo, infraestimación. |
-| `r2` | Adimensional | Coeficiente de determinación. 1 indica ajuste perfecto. Un valor negativo indica que el error cuadrático supera al de la constante igual a la media real de evaluación. Esa media es una referencia matemática del R². |
-| `pearson`, `spearman` | Adimensional | Asociación lineal y por rangos. Una correlación alta por sí sola no demuestra precisión. |
-
-R² y correlaciones requieren al menos dos observaciones y variación en los valores reales. Pearson y Spearman requieren además predicciones no constantes. Un valor indefinido se guarda como `null` con motivo. Los errores que sí se pueden calcular se conservan.
-
-En la modalidad ponderada, MedAE es la mediana por masa de peso, con el punto medio cuando se alcanza exactamente la mitad entre dos valores. Pearson usa covarianza y varianzas ponderadas. Spearman calcula Pearson ponderado sobre rangos medios por masa, incluidos los empates. Los análisis descriptivos usan la distribución ponderada para sus percentiles e histogramas, y la desviación típica poblacional en esta modalidad.
-
-`analisis_predicciones` describe las edades reales y predichas con observaciones, media, mediana, desviación típica muestral, extremos y percentiles 5, 25, 50, 75 y 95. Su dispersión usa la misma escala en ambos ejes e incluye `y = x`. `analisis_residuos` describe el error firmado y absoluto, con histograma de intervalos compartidos y dispersión frente a la edad real con referencia en cero. Las figuras se guardan en `graficos/`. El parámetro global `mostrar_imagenes` controla su visualización durante la ejecución.
-
-### Salidas y ejemplo
-
-| Salida | Contenido |
-| --- | --- |
-| `predicciones.npz` | Índice de fila del NPZ canónico, identificadores, rutas, etiquetas originales y predicciones ordenadas por modelo. Se carga con `allow_pickle=False`. `procedencia_json` contiene las fuentes, sus hashes y el criterio del baseline si se calculó. Incluye el vector de pesos cuando se solicita. |
-| `predicciones_paciente.npz` | Salida de la modalidad agregada con el objetivo, número de imágenes, predicciones y probabilidades cuando corresponde. |
-| `cobertura_evaluacion.json` | Recuentos y proporciones por imagen y paciente, distribución categórica y detalle de exclusiones. Incluye una figura. |
-| `resumen_evaluacion.json` | Configuración, modelo, dispositivo, procedencia, cobertura, tiempo de inferencia, estadísticas, gráficos e incidencias. |
-| JSON por estadística | Un documento por métrica o análisis habilitado con los resultados de todos los modelos evaluados. |
-
-El NPZ categórico guarda el vocabulario en su tipo original, las etiquetas reales, sus índices y los logits y probabilidades en el orden de `nombres_modelos`. Las probabilidades originales y finales coinciden. El marcador `logits_disponibles` identifica las filas que contienen logits, con `NaN` en el array NPZ para la referencia determinista. El NPZ de edad guarda `valores_reales`, `predicciones` en años y `salidas_normalizadas_modelo`. Las salidas previstas suman 15 artefactos para clasificación y 13 para regresión con todas sus opciones activas. Los gráficos acompañan a los JSON en el directorio de resultados del experimento. Un fallo de publicación por estadística se registra en `artefactos_fallidos` y el resumen señala el resultado parcial.
-
-El [JSON de ejemplo](../../configuraciones/ejemplo_evaluar_prediccion_caracteristicas.json) configura dos ramas, sexo con `categorias_incluidas: ["M", "V"]` y regresión de edad, con ResNet-50 y sus dos referencias internas. Las dos ramas habilitan las tres modalidades y 2.000 remuestreos agrupados. Crea tres conjuntos de desarrollo disjuntos por paciente para entrenamiento, selección de época y evaluación, y preprocesa cada conjunto. Las dos ramas enlazan el mismo par de evaluación como `evaluacion_npz` y `evaluacion_preprocesamiento`. Ajusta `ruta_dataset` y las rutas de los CSV a tus imágenes y metadatos locales. Se requieren etiquetas de sexo y fechas válidas para las ramas correspondientes y pesos de ResNet-50 para el entrenamiento.
-
-```bash
-python main.py --config configuraciones/ejemplo_evaluar_prediccion_caracteristicas.json --check
-python main.py --config configuraciones/ejemplo_evaluar_prediccion_caracteristicas.json
-```
-
-## Ejemplos de utilización conjunta
-
-| Flujo | Productor y clave | Consumidor y alias | Resultado |
-| --- | --- | --- | --- |
-| Auditoría y particiones | Auditoría, `inventario_auditado` e `incidencias_calidad`. | Particiones, con ambos alias del mismo nombre. | NPZ y CSV que reflejan qué imágenes se conservaron o excluyeron según la auditoría. |
-| Particiones y estadísticas | Particiones, `train` o `dataset_completo`. | Estadísticas, `dataset_npz`. | Descripción del conjunto seleccionado. Para `dataset_completo`, activa `generar_dataset_completo`. |
-| Particiones y correlaciones | Particiones, `train` o `dataset_completo`. | Correlaciones, `dataset_npz`. | Asociaciones calculadas en el conjunto seleccionado. |
-| Importación y estadísticas | Importación, por ejemplo `ryc_completo` de tipo `npz`. | Estadísticas, `dataset_npz`. | Análisis de una copia verificada del NPZ publicado en otra ejecución. |
-| Importación y predicción | Importación, NPZ y JSON de entrenamiento y, si procede, de validación. | Predicción, `train_npz` y `train_preprocesamiento`, y opcionalmente los dos alias de validación. | Entrenamiento con imágenes preparadas y accesibles, y con el contrato requerido por el backbone. |
-| Baselines y evaluación | Baselines, `resnet50_nn_linear_diagnostico1` y `mayoritaria_diagnostico1`. | Evaluación, `modelo` y `baseline_mayoritaria`, con un NPZ de evaluación separado de train. | Predicciones por imagen y una comparación de las métricas habilitadas. |
-
-### Pipeline completo de auditoría, particiones y análisis
-
-Guarda este JSON como `configuraciones/analisis_experimentos.json`. Ajusta `ruta_dataset` a un directorio canónico accesible y las listas de etiquetas a los nombres reales de sus carpetas. El ejemplo necesita al menos tres pacientes elegibles para repartir. Los atributos disponibles en el NPZ dependen de los metadatos de origen. Si están en CSV, puedes añadir al paso `2` las rutas de los CSV descritos en [su sección de entradas](#experimentogenerarparticiones).
-
-```json
-{
-  "id": 20,
-  "ruta_dataset": "../Datos",
-  "global_seed": 42,
-  "mostrar_imagenes": false,
-  "politica_resultados": "blando",
-  "experimentos": {
-    "1": {
-      "id": 1,
-      "type": "auditoria_calidad",
-      "diagnosticos_1_permitidos": ["cicatricial", "no cicatricial", "no_cicatricial"],
-      "diagnosticos_2_permitidos": ["LPP", "AA", "androgenetica", "FAGA"],
-      "comprobar_calidad_visual": true
-    },
-    "2": {
-      "id": 2,
-      "type": "generar_particiones",
-      "dependencias": [
-        {
-          "id_experimento": 1,
-          "artefactos": [{"clave": "inventario_auditado"}, {"clave": "incidencias_calidad"}]
-        }
-      ],
-      "particiones": [
-        {"nombre": "train", "proporcion": 0.6},
-        {"nombre": "validacion", "proporcion": 0.2},
-        {"nombre": "test", "proporcion": 0.2}
-      ],
-      "generar_dataset_completo": true
-    },
-    "3": {
-      "id": 3,
-      "type": "estadisticas_bd",
-      "nombre_conjunto": "Conjunto completo tras la auditoría",
-      "dependencias": [
-        {"id_experimento": 2, "artefactos": [{"clave": "dataset_completo", "entrada": "dataset_npz"}]}
-      ]
-    },
-    "4": {
-      "id": 4,
-      "type": "correlaciones",
-      "nombre_conjunto": "Conjunto completo tras la auditoría",
-      "calcular_diagnostico2": false,
-      "calcular_entre_atributos": true,
-      "pares_atributos": [["centro", "dispositivo"], ["edad", "fototipo"], ["edad", "pelo_afro"]],
-      "dependencias": [
-        {"id_experimento": 2, "artefactos": [{"clave": "dataset_completo", "entrada": "dataset_npz"}]}
-      ]
-    }
-  }
-}
-```
-
-Desde la raíz del proyecto, con el entorno activo, comprueba el plan antes de ejecutarlo.
-
-```bash
-python main.py --config configuraciones/analisis_experimentos.json --check
-python main.py --config configuraciones/analisis_experimentos.json
-```
-
-Los pasos `3` y `4` usan las mismas imágenes aceptadas. Para estudiar solo train, cambia `clave` a `train` y `nombre_conjunto` en el consumidor correspondiente. Si trabajas con Dataset_RyC, el repositorio incluye una [configuración de auditoría y análisis del conjunto completo](../../configuraciones/dataset_ryc_analisis_completo.json) con todos los bloques descriptivos y todas las parejas activadas. Sus dos particiones auxiliares cumplen el mínimo exigido, y los análisis consumen la unión de imágenes aceptadas.
-
-## Consideraciones generales
-
-- Las rutas relativas declaradas en el JSON se interpretan desde la carpeta que contiene la configuración. Las rutas de imagen en un NPZ se interpretan según la raíz que requiera su consumidor. El pipeline necesita un `ruta_dataset` accesible y, para una ejecución real, algún archivo compatible con el manifiesto del dataset. Consulta la [guía de reproducibilidad](../../README.md#reproducibilidad-y-buenas-prácticas).
-- `--check` valida la configuración, el acceso al directorio del dataset, los productores, sus claves previstas y el destino. La apertura de entradas, los contratos de contenido, los hashes, la comprobación de imágenes y el entrenamiento se realizan al ejecutar. Revisa los tipos y alias de las tablas antes de preparar una ejecución.
-- Los archivos de cada paso quedan en `Resultados/<type>_<id>/` dentro de la ejecución. Consulta su `resultados.json` para comprobar qué artefactos se publicaron. Las figuras guardadas junto a los resultados son archivos auxiliares. Las dependencias deben pedir claves de artefactos publicadas.
-- Conserva la configuración, la semilla, las versiones del entorno y la relación con las entradas. La semilla hace reproducible el reparto con las mismas fuentes y opciones. Las diferencias de dispositivo o versiones pueden afectar al entrenamiento. Para estudiar generalización, conserva grupos de pacientes disjuntos y comprueba las imágenes duplicadas.
-
-
-
-

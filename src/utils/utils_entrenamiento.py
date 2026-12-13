@@ -13,7 +13,6 @@ import tempfile
 from hashlib import sha256
 from heapq import nsmallest
 from io import BytesIO
-from math import inf
 from pathlib import Path
 from typing import Annotated, Literal, Mapping, Sequence
 from urllib.parse import urlparse
@@ -928,19 +927,3 @@ def predecirImagen(
     with torch.inference_mode():
         tensor = ImagenesPreparadas([ruta], contrato)[0].unsqueeze(0).to(dispositivo)
         return cabeza(backbone(tensor)).cpu()
-
-
-def convertirEdadAnios(salida_normalizada: Tensor | float, metadata: Mapping[str, object]) -> Tensor | float:
-    """Convierte una salida de edad a años con la media y escala del checkpoint."""
-    if metadata.get("caracteristica") != "edad":
-        raise ValueError("La conversión a años requiere un checkpoint de edad")
-    normalizacion = metadata.get("normalizacion_edad")
-    if not isinstance(normalizacion, Mapping):
-        raise ValueError("Falta normalizacion_edad en el checkpoint")
-    media = normalizacion.get("media_edad_train")
-    escala = normalizacion.get("escala_edad_train")
-    if type(media) not in (float, int) or not -inf < media < inf:
-        raise ValueError("media_edad_train debe ser un número finito")
-    if type(escala) not in (float, int) or not 0 < escala < inf:
-        raise ValueError("escala_edad_train debe ser un número finito positivo")
-    return salida_normalizada * escala + media

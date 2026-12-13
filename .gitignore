@@ -1,4 +1,11 @@
-brisc2025
+brisc2025/
+/bisrc_manifest/copias_manifest/
+/bisrc_manifest/.generar_manifest.lock
+/bisrc_manifest/.manifest-*/
+!/bisrc_manifest/manifest.csv
+!/bisrc_manifest/manifest.json
+!/bisrc_manifest/manifest.csv.sha256
+!/bisrc_manifest/manifest.json.sha256
 
 # Cachés de Python y entornos virtuales
 __pycache__/
@@ -70,7 +77,6 @@ metadatos/
 metadata/
 anotaciones/
 annotations/
-*.csv
 *.tsv
 *.xlsx
 *.xls

@@ -361,3 +361,57 @@ def validarIntegridadParticiones(
         "comprobacion_hashes": columna_hash is not None,
         "comprobacion_rutas": ruta_dataset is not None,
     }
+
+
+def validarFoldsBRISC(
+    train: list[dict], asignaciones: Mapping[str, int], hashes: Mapping[str, str], n_folds: int,
+) -> dict[str, bool]:
+    """Valida la CV por imagen y la separación de contenido exacto dentro de BRISC."""
+    from collections import Counter, defaultdict
+
+    from src.utils.utils_brisc import ESTRATOS, PATRON_HASH, estrato
+
+    rutas = {fila["relative_path"] for fila in train}
+    if (len(rutas) != len(train) or rutas != set(asignaciones)
+            or any(f["split"] != "train" or not f["relative_path"].startswith("train/") for f in train)):
+        raise ErrorIntegridadParticiones("Los folds deben cubrir exactamente las rutas únicas de train.")
+    folds = set(range(n_folds))
+    if set(asignaciones.values()) != folds or any(type(v) is not int for v in asignaciones.values()):
+        raise ErrorIntegridadParticiones(f"Se requieren folds enteros numerados de 0 a {n_folds - 1}.")
+    if set(r for r in hashes if r.startswith("train/")) != rutas:
+        raise ErrorIntegridadParticiones("El inventario físico y las rutas de train difieren.")
+    test = {r for r in hashes if r.startswith("test/")}
+    if not test:
+        raise ErrorIntegridadParticiones("No se pudo verificar ninguna imagen del test oficial.")
+    for ruta in rutas | test:
+        huella = hashes.get(ruta)
+        if not isinstance(huella, str) or not PATRON_HASH.fullmatch(huella):
+            raise ErrorIntegridadParticiones(f"No hay un SHA-256 físico válido para {ruta}.")
+    huellas_test = {hashes[r] for r in test}
+    por_hash = {}
+    por_estrato = defaultdict(Counter)
+    por_fold = Counter(asignaciones.values())
+    for fila in train:
+        ruta = fila["relative_path"]
+        fold = asignaciones[ruta]
+        huella = hashes[ruta]
+        if huella in huellas_test:
+            raise ErrorIntegridadParticiones(f"Existe contenido idéntico en train y test: {ruta}.")
+        anterior = por_hash.setdefault(huella, ruta)
+        if asignaciones[anterior] != fold:
+            raise ErrorIntegridadParticiones(
+                f"Archivos exactos en distintos folds: {anterior} y {ruta}. Revisa la auditoría."
+            )
+        por_estrato[estrato(fila)][fold] += 1
+    if set(por_estrato) != set(ESTRATOS):
+        raise ErrorIntegridadParticiones("El train debe contener los doce estratos de diagnóstico y plano.")
+    for nombre, conteos in por_estrato.items():
+        if set(conteos) != folds or max(conteos.values()) - min(conteos.values()) > 1:
+            raise ErrorIntegridadParticiones(f"Distribución de folds incoherente para el estrato {nombre}.")
+    if max(por_fold.values()) - min(por_fold.values()) > 1:
+        raise ErrorIntegridadParticiones("Los tamaños de validación difieren en más de una imagen.")
+    return dict.fromkeys((
+        "cobertura_train", "asignacion_unica", "sin_test_en_folds", "identificadores_fold_validos",
+        "sin_solapamiento_entrenamiento_validacion", "hashes_disjuntos_entre_folds", "hashes_train_test_disjuntos",
+        "doce_estratos_en_cada_fold", "distribuciones_coherentes",
+    ), True)

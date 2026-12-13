@@ -1,0 +1,13 @@
+{
+  "id": 100,
+  "global_seed": 42,
+  "ruta_dataset": "../brisc2025",
+  "ruta_manifest": "../bisrc_manifest/manifest.csv",
+  "mostrar_imagenes": false,
+  "politica_resultados": "blando",
+  "decisiones_vinculadas": ["DEC-001"],
+  "experimentos": {
+    "1": {"id": 1, "type": "auditoria_calidad"},
+    "2": {"id": 2, "type": "estadisticas_bd"}
+  }
+}

@@ -197,7 +197,7 @@ def sha256Archivo(ruta: Path | str) -> str:
 
 
 def generarManifestDataset(
-    ruta_dataset: Path | str
+    ruta_dataset: Path | str, *, permitir_vacio: bool = False, omitir_enlaces: bool = False,
 ) -> dict:
     """
     Genera un manifest determinista del dataset.
@@ -234,6 +234,7 @@ def generarManifestDataset(
             if (
                 ruta.is_file()
                 and ruta.suffix.lower() in extensiones
+                and (not omitir_enlaces or ruta.resolve() == ruta.absolute())
             )
         ),
         key=lambda ruta: (
@@ -241,7 +242,7 @@ def generarManifestDataset(
         )
     )
 
-    if not archivos:
+    if not archivos and not permitir_vacio:
         raise ValueError(
             f"No se encontraron archivos compatibles "
             f"en el dataset: {ruta_dataset}"

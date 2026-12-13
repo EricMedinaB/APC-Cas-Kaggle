@@ -14,3 +14,7 @@ class ContextoExperimento:
     directorio: Path | str
     ruta_dataset: Path
     mostrar_imagenes: bool
+    ruta_manifest: Path | None = None
+    hash_manifest: str | None = None
+    semilla_efectiva: int | None = None
+    hash_dataset: str | None = None

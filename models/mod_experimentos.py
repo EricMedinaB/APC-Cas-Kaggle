@@ -5,8 +5,6 @@ Created on 10/11/2026
 
 from __future__ import annotations
 
-from itertools import combinations, product
-from math import fsum, isclose
 from pathlib import Path
 import re
 from typing import Annotated, Literal, TypeAlias, Union, get_args
@@ -15,13 +13,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    StrictBool,
-    StrictFloat,
-    StrictInt,
-    StrictStr,
-    TypeAdapter,
     field_validator,
-    model_serializer,
     model_validator,
     ValidationInfo,
 )
@@ -35,9 +27,9 @@ from models.mod_comparacion_congelados import (
 from models.mod_comparacion_ensembles import (
     CombinacionesAutomaticas, DefinicionEnsemble, EvaluacionEnsembles, PredictorCandidato,
 )
-from models.mod_metricas_clasificacion import GraficosComparativos, METRICAS_CLASIFICACION, SeleccionMetricasClasificacion
+from models.mod_metricas_clasificacion import GraficosComparativos, SeleccionMetricasClasificacion
 from src.utils import utils_preprocesamiento as preprocesamiento
-from models.modelos import CampoDiagnostico, Diagnostico1, Diagnostico2, MapeoClases, Seed
+from models.modelos import CampoDiagnostico, Seed
 
 # ============
 # EXPERIMENTOS
@@ -182,454 +174,49 @@ class ParametrosImportarArtefactos(ParametrosExperimentoBase):
 # ANÁLISIS DE LA BASE DE DATOS
 # ============================
 
-# Auditoría de calidad de datos, imágenes y etiquetas
-class ParametrosAuditoriaCalidad(ParametrosExperimentoBase):
-    """Audita el dataset canónico: Diagnostico1/Diagnostico2/id_paciente/imagen."""
+TIPOS_EDA_BRISC = frozenset({
+    "auditoria_calidad", "estadisticas_bd", "extraer_caracteristicas",
+    "correlaciones", "generar_particiones",
+})
+ENTRADA_CARACTERISTICAS = "caracteristicas_imagenes"
 
+
+class ParametrosEDABRISC(ParametrosExperimentoBase):
+    formato_graficos: Literal["png", "svg"] = "png"
+
+
+class ParametrosAuditoriaCalidad(ParametrosEDABRISC):
     type: Literal["auditoria_calidad"] = "auditoria_calidad"
-    diagnosticos_1_permitidos: list[str] = Field(
-        default_factory=lambda: list(get_args(Diagnostico1)), min_length=1
-    )
-    diagnosticos_2_permitidos: Annotated[list[str], Field(min_length=1)] | None = None
-    extensiones_permitidas: list[str] = Field(
-        default_factory=lambda: [".jpg", ".jpeg", ".png", ".tif", ".tiff"],
-        min_length=1,
-    )
-    comprobar_duplicados_exactos: bool = True
-    comprobar_calidad_visual: bool = False
-
-    @field_validator("diagnosticos_1_permitidos", "diagnosticos_2_permitidos")
-    @classmethod
-    def validarDiagnosticosPermitidos(cls, valores: list[str] | None) -> list[str] | None:
-        if valores is None:
-            return None
-        if any(not v.strip() or v != v.strip() or v in (".", "..") or "/" in v or "\\" in v for v in valores):
-            raise ValueError("Los diagnósticos deben ser nombres de carpeta válidos y no vacíos")
-        if len(set(valores)) != len(valores):
-            raise ValueError("No se permiten diagnósticos duplicados")
-        return valores
-
-    @field_validator("extensiones_permitidas")
-    @classmethod
-    def validarExtensionesPermitidas(cls, valores: list[str]) -> list[str]:
-        normalizadas = [valor.lower() for valor in valores]
-        if any(not re.fullmatch(r"\.[a-z0-9]+", valor) for valor in normalizadas):
-            raise ValueError("Cada extensión debe comenzar con punto y contener letras o números")
-        if len(set(normalizadas)) != len(normalizadas):
-            raise ValueError("No se permiten extensiones duplicadas")
-        return normalizadas
-
-# Generación de particiones y archivos NPZ/CSV
-SALIDAS_RESERVADAS_PARTICIONES = frozenset({
-    "resumen_particiones", "imagenes_excluidas", "asignaciones_particiones", "dataset_completo",
-})
-
-# La auditoría publica estos códigos en el CSV, sin un catálogo propio exportado.
-CODIGOS_AUDITORIA_CALIDAD = frozenset({
-    "directorio_inaccesible", "enlace_simbolico", "diagnostico_1_desconocido",
-    "diagnostico_2_desconocido", "id_paciente_invalido", "carpeta_inesperada",
-    "carpeta_paciente_vacia", "archivo_fuera_estructura", "extension_no_permitida",
-    "id_paciente_duplicado", "dataset_sin_imagenes", "archivo_vacio", "imagen_corrupta",
-    "formato_extension_inconsistente", "archivo_inaccesible", "resolucion_baja",
-    "exposicion_sospechosa", "posible_desenfoque", "id_imagen_duplicado",
-    "duplicado_entre_pacientes", "duplicado_mismo_paciente", "duplicado_diagnosticos_diferentes",
-})
-
-ENTRADAS_GENERAR_PARTICIONES = {
-    "dataset_npz": "npz", "csv_pacientes": "csv", "csv_imagenes": "csv",
-    "inventario_auditado": "csv", "incidencias_calidad": "csv",
-}
-ENTRADAS_AUDITORIA_PARTICIONES = frozenset({"inventario_auditado", "incidencias_calidad"})
 
 
-class DefinicionParticion(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    nombre: str = Field(max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-    proporcion: float = Field(gt=0, lt=1)
-
-    @field_validator("nombre")
-    @classmethod
-    def validarNombre(cls, nombre: str) -> str:
-        if nombre.casefold() in SALIDAS_RESERVADAS_PARTICIONES or re.fullmatch(
-            r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", nombre, re.IGNORECASE
-        ):
-            raise ValueError(f"Nombre de partición reservado: {nombre}")
-        return nombre
-
-
-EtiquetasOriginales = Annotated[list[Diagnostico2], Field(min_length=1)]
-AgrupacionesClases = dict[CampoDiagnostico, Annotated[dict[Diagnostico2, EtiquetasOriginales], Field(min_length=1)]]
-
-
-def crearMapeoClases(agrupaciones: AgrupacionesClases) -> MapeoClases:
-    mapeo: MapeoClases = {}
-    for campo, grupos in agrupaciones.items():
-        clases: dict[str, str] = {}
-        for clase, originales in grupos.items():
-            for original in originales:
-                anterior = clases.get(original)
-                if anterior is not None and anterior != clase:
-                    raise ValueError(f"{campo}: la etiqueta {original!r} pertenece a {anterior!r} y {clase!r}")
-                clases[original] = clase
-        mapeo[campo] = clases
-    return mapeo
-
-
-class ParametrosGenerarParticiones(ParametrosExperimentoBase):
+class ParametrosGenerarParticiones(ParametrosEDABRISC):
     type: Literal["generar_particiones"] = "generar_particiones"
-    origen: Literal["carpeta", "npz"] = "carpeta"
-    ruta_origen: Path | None = None
-    estructura_directorios: Literal["canonica", "por_centro"] = "canonica"
-    nivel_directorio_incompleto: Literal["subtipo", "paciente"] | None = None
-    directorios_excluidos: list[str] = Field(default_factory=list)
-    ruta_csv_pacientes: Path | None = None
-    ruta_csv_imagenes: Path | None = None
-    permitir_subconjunto_auditado: bool = False
-    filtros: dict[CampoDiagnostico, EtiquetasOriginales] = Field(default_factory=dict)
-    agrupaciones_clases: AgrupacionesClases = Field(default_factory=dict)
-    particiones: list[DefinicionParticion] = Field(
-        default_factory=lambda: [
-            DefinicionParticion(nombre="train", proporcion=0.6),
-            DefinicionParticion(nombre="validacion", proporcion=0.2),
-            DefinicionParticion(nombre="test", proporcion=0.2),
-        ],
-    )
-    separar_por_paciente: bool = True
-    unidad_proporcion: Literal["pacientes", "imagenes"] = "pacientes"
-    estratificar_por: Literal["diagnostico1", "diagnostico2", "ninguno"] = "diagnostico1"
-    generar_dataset_completo: bool = False
-    politica_incidencias: Literal[
-        "excluir_no_aptas", "solo_advertir", "excluir_con_revision"
-    ] = "excluir_no_aptas"
-    excluir_codigos_adicionales: list[str] = Field(default_factory=list)
+    n_folds: int = Field(default=5, ge=2, strict=True)
 
-    @field_validator("ruta_origen", "ruta_csv_pacientes", "ruta_csv_imagenes", mode="before")
-    @classmethod
-    def resolverRutaParticiones(cls, valor: str | Path | None, info: ValidationInfo):
-        if not isinstance(valor, (str, Path)):
-            return valor
-        if isinstance(valor, str) and not valor.strip():
-            raise ValueError("Una ruta de entrada no puede estar vacía")
-        contexto = info.context if isinstance(info.context, dict) else {}
-        base = Path(contexto.get("directorio_configuracion", Path.cwd()))
-        return (base / Path(valor).expanduser()).resolve()
 
-    @field_validator("particiones")
-    @classmethod
-    def validarParticiones(cls, particiones: list[DefinicionParticion]) -> list[DefinicionParticion]:
-        if not particiones:
-            return particiones
-        if len(particiones) < 2:
-            raise ValueError("El reparto requiere al menos dos particiones")
-        nombres = {particion.nombre.casefold() for particion in particiones}
-        if len(nombres) != len(particiones):
-            raise ValueError("Los nombres de partición deben ser únicos")
-        if not isclose(fsum(p.proporcion for p in particiones), 1, rel_tol=0, abs_tol=1e-9):
-            raise ValueError("Las proporciones de las particiones deben sumar uno")
-        return particiones
+class ParametrosEstadisticasBD(ParametrosEDABRISC):
+    type: Literal["estadisticas_bd"] = "estadisticas_bd"
 
-    @field_validator("directorios_excluidos")
-    @classmethod
-    def validarDirectoriosExcluidos(cls, directorios: list[str]) -> list[str]:
-        for nombre in directorios:
-            if not nombre.strip() or nombre != nombre.strip() or re.search(r"[/\\:\x00]", nombre) or nombre in (".", ".."):
-                raise ValueError("Los directorios excluidos deben indicarse por nombre simple")
-        return directorios
 
-    @field_validator("excluir_codigos_adicionales")
-    @classmethod
-    def validarCodigosExclusion(cls, codigos: list[str]) -> list[str]:
-        desconocidos = set(codigos) - CODIGOS_AUDITORIA_CALIDAD
-        if desconocidos:
-            raise ValueError(f"Códigos de auditoría desconocidos: {sorted(desconocidos)}")
-        return codigos
+class ParametrosExtraerCaracteristicas(ParametrosEDABRISC):
+    type: Literal["extraer_caracteristicas"] = "extraer_caracteristicas"
+
+
+class ParametrosCorrelaciones(ParametrosEDABRISC):
+    type: Literal["correlaciones"] = "correlaciones"
 
     @model_validator(mode="after")
-    def validarEntradasParticiones(self):
-        if self.particiones:
-            if not self.separar_por_paciente and self.unidad_proporcion != "imagenes":
-                raise ValueError("El reparto por imagen requiere unidad_proporcion='imagenes'")
-        elif not self.generar_dataset_completo:
-            raise ValueError("Sin particiones se requiere generar_dataset_completo=True")
-        clases = self.mapeoClases()
-        originales_d1 = set(self.filtros.get("diagnostico1", ())) | clases.get("diagnostico1", {}).keys()
-        if desconocidas := originales_d1 - set(get_args(Diagnostico1)):
-            raise ValueError(f"Etiquetas originales no reconocidas de diagnostico1: {sorted(desconocidas)}")
-        productores = {
-            (referencia.entrada if referencia.entrada is not None else referencia.clave): dependencia.id_experimento
+    def validarEntradaCaracteristicas(self):
+        alias = {
+            referencia.entrada if referencia.entrada is not None else referencia.clave
             for dependencia in self.dependencias for referencia in dependencia.artefactos
         }
-        validarEntradasGenerarParticiones(self, set(productores))
-        if len({productores[alias] for alias in ENTRADAS_AUDITORIA_PARTICIONES & productores.keys()}) > 1:
-            raise ValueError("Los dos artefactos de auditoría deben proceder del mismo productor")
+        if alias != {ENTRADA_CARACTERISTICAS}:
+            raise ValueError(f"correlaciones requiere la entrada {ENTRADA_CARACTERISTICAS}")
         return self
 
-    def mapeoClases(self) -> MapeoClases:
-        return crearMapeoClases(self.agrupaciones_clases)
 
-
-def validarEntradasGenerarParticiones(parametros: ParametrosGenerarParticiones, alias: set[str]) -> None:
-    """Comprueba la configuración y también los contextos creados directamente."""
-    if desconocidos := alias - ENTRADAS_GENERAR_PARTICIONES.keys():
-        raise ValueError(f"Entradas desconocidas para generar_particiones: {sorted(desconocidos)}")
-    if alias & ENTRADAS_AUDITORIA_PARTICIONES and not ENTRADAS_AUDITORIA_PARTICIONES <= alias:
-        raise ValueError("La auditoría requiere inventario_auditado e incidencias_calidad juntos")
-    if ENTRADAS_AUDITORIA_PARTICIONES <= alias and parametros.estructura_directorios == "por_centro":
-        raise ValueError(
-            "La auditoría actual es incompatible con estructura_directorios='por_centro': "
-            "solo interpreta la estructura canónica y no puede garantizar sus incidencias por centro. "
-            "Normaliza el dataset antes de auditarlo."
-        )
-    if parametros.origen != "npz" and "dataset_npz" in alias:
-        raise ValueError("La entrada dataset_npz requiere origen='npz'")
-    for campo, ruta in (
-        ("dataset_npz", parametros.ruta_origen),
-        ("csv_pacientes", parametros.ruta_csv_pacientes),
-        ("csv_imagenes", parametros.ruta_csv_imagenes),
-    ):
-        if campo in alias and ruta is not None:
-            raise ValueError(f"Indica una ruta o un artefacto para {campo}")
-
-# Estadísticas descriptivas de pacientes e imágenes
-class ParametrosEstadisticasBD(ParametrosExperimentoBase):
-    type: Literal["estadisticas_bd"] = "estadisticas_bd"
-    nombre_conjunto: str
-    calcular_estadisticas_generales: bool = Field(default=True, strict=True)
-    calcular_distribuciones_diagnosticos: bool = Field(default=True, strict=True)
-    calcular_estadisticas_demograficas: bool = Field(default=True, strict=True)
-    calcular_estadisticas_centros_dispositivos: bool = Field(default=True, strict=True)
-    calcular_estadisticas_temporales: bool = Field(default=True, strict=True)
-    calcular_completitud_metadatos: bool = Field(default=True, strict=True)
-    intervalos_edad: list[int] = Field(
-        default_factory=lambda: [0, 18, 30, 40, 50, 60, 70, 80, 120], min_length=2
-    )
-    granularidad_temporal: Literal["anyo", "mes"] = "anyo"
-    generar_graficos: bool = Field(default=True, strict=True)
-    formato_graficos: Literal["png", "svg"] = "png"
-
-    @field_validator("nombre_conjunto")
-    @classmethod
-    def validarNombreConjunto(cls, nombre: str) -> str:
-        nombre = nombre.strip()
-        if not nombre:
-            raise ValueError("El nombre del conjunto no puede estar vacío")
-        return nombre
-
-    @field_validator("intervalos_edad")
-    @classmethod
-    def validarIntervalosEdad(cls, limites: list[int]) -> list[int]:
-        if any(inferior >= superior for inferior, superior in zip(limites, limites[1:])):
-            raise ValueError("Los límites de edad deben ser estrictamente crecientes")
-        return limites
-
-ATRIBUTOS_CORRELACIONES = ("edad", "sexo", "centro", "dispositivo", "fototipo", "pelo_afro")
-DIAGNOSTICOS_CORRELACIONES = ("diagnostico1", "diagnostico2")
-
-
-CampoFiltroCorrelaciones = Literal["sexo", "diagnostico1", "diagnostico2", "centro", "dispositivo", "fototipo", "pelo_afro"]
-CategoriasFiltro = Annotated[list[StrictStr | StrictInt | StrictFloat | StrictBool], Field(min_length=1)]
-
-
-# Análisis de correlaciones y asociaciones entre características y diagnósticos
-class ParametrosCorrelaciones(ParametrosExperimentoBase):
-    type: Literal["correlaciones"] = "correlaciones"
-    nombre_conjunto: str
-    calcular_edad: bool = Field(default=True, strict=True)
-    calcular_sexo: bool = Field(default=True, strict=True)
-    calcular_centro: bool = Field(default=True, strict=True)
-    calcular_dispositivo: bool = Field(default=True, strict=True)
-    calcular_fototipo: bool = Field(default=True, strict=True)
-    calcular_pelo_afro: bool = Field(default=True, strict=True)
-    calcular_diagnostico1: bool = Field(default=True, strict=True)
-    calcular_diagnostico2: bool = Field(default=True, strict=True)
-    calcular_entre_atributos: bool = Field(default=False, strict=True)
-    pares_atributos: list[tuple[str, str]] | None = None
-    unidad_analisis: Literal["paciente", "imagen"] = "paciente"
-    generar_graficos: bool = Field(default=True, strict=True)
-    formato_graficos: Literal["png", "svg"] = "png"
-    ajustar_valores_p: bool = Field(default=True, strict=True)
-    filtros: dict[CampoFiltroCorrelaciones, CategoriasFiltro] = Field(default_factory=dict)
-    agrupaciones_clases: AgrupacionesClases = Field(default_factory=dict)
-    usar_clases_experimentales: bool = Field(default=False, strict=True)
-
-    @field_validator("filtros")
-    @classmethod
-    def normalizarFiltros(cls, filtros: dict[CampoFiltroCorrelaciones, CategoriasFiltro]) -> dict:
-        from src.utils.utils_dataset import EQUIVALENCIAS_DIAGNOSTICO1, MARCADORES_AUSENCIA, SEXOS, normalizarPeloAfro
-
-        subtipo = TypeAdapter(Diagnostico2)
-        normalizados = {}
-        for campo, categorias in filtros.items():
-            valores = []
-            for valor in categorias:
-                if campo == "fototipo":
-                    coincidencia = re.fullmatch(r"([1-6])(?:\.0+)?", str(valor).strip())
-                    normalizado = int(coincidencia[1]) if coincidencia else None
-                elif campo == "pelo_afro":
-                    normalizado = normalizarPeloAfro(str(valor))
-                elif not isinstance(valor, str) or valor.strip().casefold() in MARCADORES_AUSENCIA:
-                    normalizado = None
-                elif campo == "sexo":
-                    normalizado = valor if valor in SEXOS else None
-                elif campo in DIAGNOSTICOS_CORRELACIONES:
-                    normalizado = subtipo.validate_python(valor)
-                    if campo == "diagnostico1":
-                        normalizado = EQUIVALENCIAS_DIAGNOSTICO1.get(valor, valor)
-                else:
-                    normalizado = valor
-                if normalizado is None or normalizado == "":
-                    raise ValueError(f"Categoría inválida para el filtro {campo}: {valor!r}")
-                valores.append(normalizado)
-            normalizados[campo] = list(dict.fromkeys(valores))
-        return normalizados
-
-    def validarClasesYFiltros(self, clases: MapeoClases, *, comprobar_filtro_d1: bool = True) -> None:
-        principales = set(get_args(Diagnostico1))
-        mapeo_d1 = clases.get("diagnostico1", {})
-        if desconocidas := mapeo_d1.keys() - principales:
-            raise ValueError(f"Etiquetas originales no reconocidas de diagnostico1: {sorted(desconocidas)}")
-        for campo, mapeo in clases.items():
-            destinos = set(mapeo.values())
-            if encadenadas := {c for c in destinos if mapeo.get(c, c) != c}:
-                raise ValueError(f"{campo}: destinos de agrupación encadenados: {sorted(encadenadas)}")
-            if campo == "diagnostico1" and (colisiones := (destinos & principales) - mapeo.keys()):
-                raise ValueError(f"{campo}: colisión con etiquetas originales: {sorted(colisiones)}")
-            if excluidas := set(self.filtros.get(campo, ())) & (mapeo.keys() - destinos):
-                raise ValueError(f"{campo}: filtra por la clase experimental de {sorted(excluidas)}")
-        permitidas = {mapeo_d1.get(c, c) for c in principales}
-        if comprobar_filtro_d1:
-            if invalidas := set(self.filtros.get("diagnostico1", ())) - permitidas:
-                raise ValueError(f"Categorías inválidas para el filtro diagnostico1: {sorted(invalidas)}")
-
-    @field_validator("nombre_conjunto")
-    @classmethod
-    def validarNombreConjunto(cls, nombre: str) -> str:
-        if not nombre.strip():
-            raise ValueError("El nombre del conjunto no puede estar vacío")
-        return nombre.strip()
-
-    def obtenerParesActivos(self) -> list[tuple[str, str]]:
-        atributos = [campo for campo in ATRIBUTOS_CORRELACIONES if getattr(self, f"calcular_{campo}")]
-        diagnosticos = [campo for campo in DIAGNOSTICOS_CORRELACIONES if getattr(self, f"calcular_{campo}")]
-        pares = list(product(atributos, diagnosticos))
-        if self.calcular_entre_atributos:
-            seleccion = None if self.pares_atributos is None else set(map(frozenset, self.pares_atributos))
-            pares.extend(
-                (a, b) for a, b in combinations(atributos, 2)
-                if seleccion is None or frozenset((a, b)) in seleccion
-            )
-        return pares
-
-    @model_validator(mode="after")
-    def validarAnalisisCorrelaciones(self):
-        explicitas = crearMapeoClases(self.agrupaciones_clases)
-        self.validarClasesYFiltros(
-            explicitas, comprobar_filtro_d1=not self.usar_clases_experimentales or "diagnostico1" in explicitas,
-        )
-        entradas = [
-            referencia.clave if referencia.entrada is None else referencia.entrada
-            for dependencia in self.dependencias for referencia in dependencia.artefactos
-        ]
-        if self.dependencias and entradas != ["dataset_npz"]:
-            raise ValueError("Correlaciones requiere una única entrada con el alias 'dataset_npz'")
-        if self.pares_atributos is not None and not self.calcular_entre_atributos:
-            raise ValueError("pares_atributos requiere calcular_entre_atributos=True")
-        vistos: set[frozenset[str]] = set()
-        for a, b in self.pares_atributos or []:
-            if a not in ATRIBUTOS_CORRELACIONES or b not in ATRIBUTOS_CORRELACIONES:
-                raise ValueError(f"La pareja {(a, b)} debe contener dos atributos conocidos")
-            if a == b:
-                raise ValueError(f"No se permite analizar '{a}' consigo mismo")
-            if not getattr(self, f"calcular_{a}") or not getattr(self, f"calcular_{b}"):
-                raise ValueError(f"La pareja {(a, b)} incluye un atributo desactivado")
-            pareja = frozenset((a, b))
-            if pareja in vistos:
-                raise ValueError(f"Pareja de atributos repetida: {(a, b)}")
-            vistos.add(pareja)
-        if not self.obtenerParesActivos():
-            raise ValueError("Debe seleccionarse al menos un análisis de correlaciones")
-        return self
-
-# Predicción de características del paciente a partir de imágenes
 BackboneVisual = Literal["resnet50", "vit_b_16", "convnext_base", "dinov2_vitb14"]
-CaracteristicaPredicha = Literal["edad", "sexo", "centro", "dispositivo", "fototipo", "pelo_afro"]
-ENTRADAS_PREDICCION_CARACTERISTICAS = {
-    "train_npz": "npz",
-    "train_preprocesamiento": "json",
-    "validacion_npz": "npz",
-    "validacion_preprocesamiento": "json",
-}
-
-
-def validarEntradasPrediccionCaracteristicas(alias: set[str]) -> None:
-    """Comprueba los alias declarados y los recibidos en el contexto."""
-    if desconocidos := alias - ENTRADAS_PREDICCION_CARACTERISTICAS.keys():
-        raise ValueError(f"Entradas desconocidas para prediccion_caracteristicas: {sorted(desconocidos)}")
-    if faltantes := {"train_npz", "train_preprocesamiento"} - alias:
-        raise ValueError(f"Faltan entradas de entrenamiento: {sorted(faltantes)}")
-    if ("validacion_npz" in alias) != ("validacion_preprocesamiento" in alias):
-        raise ValueError("La validación requiere validacion_npz y validacion_preprocesamiento juntos")
-
-
-class ParametrosPrediccionCaracteristicas(ParametrosExperimentoBase):
-    type: Literal["prediccion_caracteristicas"] = "prediccion_caracteristicas"
-    caracteristica: CaracteristicaPredicha
-    categorias_incluidas: list[StrictStr | StrictInt | StrictFloat | StrictBool] | None = Field(
-        default=None, min_length=2,
-    )
-    backbone: BackboneVisual
-    epocas: int = Field(default=30, gt=0, strict=True)
-    batch_size: int = Field(default=64, gt=0, strict=True)
-    learning_rate: float = Field(default=0.001, gt=0, allow_inf_nan=False, strict=True)
-    weight_decay: float = Field(default=0.0001, ge=0, allow_inf_nan=False, strict=True)
-    early_stopping: bool = Field(default=True, strict=True)
-    paciencia: int = Field(default=5, gt=0, strict=True)
-    ponderar_por_paciente: bool = Field(default=True, strict=True)
-    dispositivo_calculo: Literal["auto", "cpu", "cuda"] = "auto"
-    num_workers: int = Field(default=0, ge=0, strict=True)
-
-    @field_validator("categorias_incluidas")
-    @classmethod
-    def validarCategoriasIncluidas(
-        cls, categorias: list[str | int | float | bool] | None, info: ValidationInfo,
-    ) -> list[str | int | float | bool] | None:
-        from src.utils.utils_dataset import normalizarCategoriaCaracteristica
-
-        campo = info.data.get("caracteristica")
-        if categorias is None or campo is None:
-            return categorias
-        if campo == "edad":
-            raise ValueError("categorias_incluidas no se aplica a la regresión de edad")
-        normalizadas = []
-        for valor in categorias:
-            categoria = normalizarCategoriaCaracteristica(campo, valor)
-            if categoria is None:
-                raise ValueError(f"Categoría inválida para {campo}: {valor!r}")
-            if categoria in normalizadas:
-                raise ValueError(f"Categoría duplicada para {campo} tras normalizar: {categoria!r}")
-            normalizadas.append(categoria)
-        return normalizadas
-
-    @model_validator(mode="after")
-    def validarDependenciasPrediccion(self):
-        validarEntradasPrediccionCaracteristicas({
-            referencia.clave if referencia.entrada is None else referencia.entrada
-            for dependencia in self.dependencias
-            for referencia in dependencia.artefactos
-        })
-        return self
-
-
-METRICAS_REGRESION = ("mae", "mse", "rmse", "medae", "r2", "sesgo", "pearson", "spearman")
-ANALISIS_REGRESION = {
-    "analisis_predicciones": "analizar_predicciones", "analisis_residuos": "analizar_residuos",
-}
-ENTRADAS_EVALUAR_CARACTERISTICAS = {
-    "modelo": "pt", "evaluacion_npz": "npz", "evaluacion_preprocesamiento": "json", "resumen_entrenamiento": "json",
-}
-
-
 ModalidadEvaluacion = Literal["imagen", "imagen_ponderada_paciente", "paciente_agregado"]
 
 
@@ -652,68 +239,6 @@ class OpcionesEvaluacionPacientes(BaseModel):
         if len(set(modalidades)) != len(modalidades):
             raise ValueError("Las modalidades de evaluación deben ser únicas")
         return modalidades
-
-
-class ParametrosEvaluarPrediccionCaracteristicas(
-    ParametrosExperimentoBase, SeleccionMetricasClasificacion, OpcionesEvaluacionPacientes,
-):
-    type: Literal["evaluar_prediccion_caracteristicas"] = "evaluar_prediccion_caracteristicas"
-    tipo_tarea: Literal["clasificacion", "regresion"]
-    calcular_baseline: bool = Field(default=False, strict=True)
-    batch_size: int = Field(default=64, gt=0, strict=True)
-    dispositivo_calculo: Literal["auto", "cpu", "cuda"] = "auto"
-    num_workers: int = Field(default=0, ge=0, strict=True)
-    calcular_mae: bool = Field(default=True, strict=True)
-    calcular_mse: bool = Field(default=True, strict=True)
-    calcular_rmse: bool = Field(default=True, strict=True)
-    calcular_medae: bool = Field(default=True, strict=True)
-    calcular_r2: bool = Field(default=True, strict=True)
-    calcular_sesgo: bool = Field(default=True, strict=True)
-    calcular_pearson: bool = Field(default=True, strict=True)
-    calcular_spearman: bool = Field(default=True, strict=True)
-    analizar_predicciones: bool = Field(default=True, strict=True)
-    analizar_residuos: bool = Field(default=True, strict=True)
-
-    @model_validator(mode="after")
-    def validarConfiguracionEvaluacion(self):
-        if solicitadas := self._opcionesIncompatibles() & self.model_fields_set:
-            raise ValueError(f"Opciones incompatibles con {self.tipo_tarea}: {sorted(solicitadas)}")
-        self.validarEntradas({
-            referencia.entrada if referencia.entrada is not None else referencia.clave
-            for dependencia in self.dependencias for referencia in dependencia.artefactos
-        })
-        return self
-
-    def _opcionesIncompatibles(self) -> set[str]:
-        if self.tipo_tarea == "regresion":
-            return {f"calcular_{metrica}" for metrica in METRICAS_CLASIFICACION}
-        return {f"calcular_{metrica}" for metrica in METRICAS_REGRESION} | set(ANALISIS_REGRESION.values())
-
-    def validarEntradas(self, alias: set[str]) -> None:
-        requeridas = {"modelo", "evaluacion_npz", "evaluacion_preprocesamiento"}
-        if self.calcular_baseline:
-            requeridas.add("resumen_entrenamiento")
-        if faltantes := requeridas - alias:
-            raise ValueError(f"Faltan entradas obligatorias: {sorted(faltantes)}")
-        if desconocidas := alias - ENTRADAS_EVALUAR_CARACTERISTICAS.keys():
-            raise ValueError(f"Entradas desconocidas: {sorted(desconocidas)}")
-
-    def metricasHabilitadas(self) -> tuple[str, ...]:
-        metricas = METRICAS_CLASIFICACION if self.tipo_tarea == "clasificacion" else METRICAS_REGRESION
-        return tuple(metrica for metrica in metricas if getattr(self, f"calcular_{metrica}"))
-
-    def analisisHabilitados(self) -> tuple[str, ...]:
-        if self.tipo_tarea != "regresion":
-            return ()
-        return tuple(clave for clave, parametro in ANALISIS_REGRESION.items() if getattr(self, parametro))
-
-    @model_serializer(mode="wrap")
-    def serializarOpcionesAplicables(self, serializar):
-        # El pipeline persiste el JSON validado para que pueda cargarse de nuevo.
-        datos = serializar(self)
-        for campo in self._opcionesIncompatibles():
-            datos.pop(campo, None)
-        return datos
 
 
 # ===============================
@@ -1142,9 +667,8 @@ ParametrosExperimento: TypeAlias = Annotated[
         ParametrosAuditoriaCalidad,
         ParametrosGenerarParticiones,
         ParametrosEstadisticasBD,
+        ParametrosExtraerCaracteristicas,
         ParametrosCorrelaciones,
-        ParametrosPrediccionCaracteristicas,
-        ParametrosEvaluarPrediccionCaracteristicas,
 
         # ===============================
         # ENTRENAMIENTO DE CLASIFICADORES
@@ -1236,28 +760,3 @@ ParametrosExperimento: TypeAlias = Annotated[
 
 
 # Modelos pendientes de integración con el pipeline.
-
-# ============================
-# ANÁLISIS DE LA BASE DE DATOS
-# ============================
-
-class AnalisisBD(BaseModel):
-    dataset_completo: DetallesBD
-    train: DetallesBD
-    test: DetallesBD
-
-
-class DetallesBD(BaseModel):
-    total_pacientes: int
-    total_imagenes: int
-    num_imagenes_diagnostico_1: dict[Diagnostico1, int]
-    num_imagenes_diagnostico_2: dict[Diagnostico2, int]
-    num_pacientes_diagnostico_1: dict[Diagnostico1, int]
-    num_pacientes_diagnostico_2: dict[Diagnostico2, int]
-
-# ===============================
-# ENTRENAMIENTO DE CLASIFICADORES
-# ===============================
-
-class ResultadosEntrenamiento(BaseModel):
-    pass

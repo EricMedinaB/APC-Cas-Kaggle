@@ -48,6 +48,7 @@ from src.utils.reproducibilidad import (
     obtenerGitDirty,
     obtenerVersionesPaquetes,
     obtenerVersionPython,
+    sha256Archivo,
     sha256Dataset,
 )
 
@@ -820,7 +821,11 @@ class Pipeline():
 
         self._mensaje("DATASET", "Generando el manifiesto y calculando SHA-256 de los archivos...")
         inicio_manifest = time.perf_counter()
-        manifest = generarManifestDataset(self.parametros.ruta_dataset)
+        ruta_manifest = self.parametros.ruta_manifest
+        manifest = generarManifestDataset(
+            self.parametros.ruta_dataset,
+            permitir_vacio=ruta_manifest is not None, omitir_enlaces=ruta_manifest is not None,
+        )
         self._mensaje(
             "OK",
             f"Manifiesto generado: {len(manifest.get('files', []))} archivo(s) "
@@ -846,6 +851,7 @@ class Pipeline():
                 manifest
             ),
             manifest_dataset=manifest,
+            hash_manifest=sha256Archivo(ruta_manifest) if ruta_manifest is not None else None,
 
             configuracion_determinismo=(
                 obtenerConfiguracionDeterminismo()
@@ -863,7 +869,8 @@ class Pipeline():
     def crearContexto(
         self,
         dependencias: list[DependenciaParametrosExperimento],
-        directorio: Path
+        directorio: Path,
+        semilla_efectiva: int | None = None,
     ) -> ContextoExperimento:
         """Resuelve las entradas a partir de los artefactos publicados por sus productores."""
 
@@ -905,11 +912,17 @@ class Pipeline():
                 # Aísla el descriptor y sus metadatos de mutaciones del consumidor.
                 entradas[nombre] = artefactos_resultado[referencia.clave].model_copy(deep=True)
 
+        ruta_manifest = self.parametros.ruta_manifest
+        reproducibilidad = getattr(self, "archivo_reproducibilidad", None)
         return ContextoExperimento(
             entradas=entradas,
             directorio=directorio,
             ruta_dataset=Path(self.parametros.ruta_dataset).expanduser().resolve(),
             mostrar_imagenes=self.parametros.mostrar_imagenes,
+            ruta_manifest=Path(ruta_manifest).expanduser().resolve() if ruta_manifest is not None else None,
+            hash_manifest=reproducibilidad.hash_manifest if reproducibilidad is not None else None,
+            hash_dataset=reproducibilidad.hash_dataset if reproducibilidad is not None else None,
+            semilla_efectiva=self.parametros.global_seed if semilla_efectiva is None else semilla_efectiva,
         )
 
 
@@ -1016,7 +1029,12 @@ class Pipeline():
                     "ENTRADAS",
                     f"Resolviendo {len(experimento.dependencias)} dependencias..."
                 )
-                contexto = self.crearContexto(experimento.dependencias, directorio)
+                semilla = (
+                    experimento.seed_especifica
+                    if experimento.seed_especifica is not None
+                    else self.parametros.global_seed
+                )
+                contexto = self.crearContexto(experimento.dependencias, directorio, semilla)
                 if contexto.entradas:
                     for nombre, artefacto in contexto.entradas.items():
                         self._mensaje(
@@ -1025,11 +1043,6 @@ class Pipeline():
                 else:
                     self._mensaje("ENTRADAS", "Sin artefactos de entrada.")
 
-                semilla = (
-                    experimento.seed_especifica
-                    if experimento.seed_especifica is not None
-                    else self.parametros.global_seed
-                )
                 self._mensaje("SEMILLA", f"Semilla efectiva: {semilla}")
                 if experimento.seed_especifica is not None:
                     fijarSemilla(experimento.seed_especifica)

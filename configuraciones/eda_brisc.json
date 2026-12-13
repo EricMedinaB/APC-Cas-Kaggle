@@ -1,0 +1,20 @@
+{
+  "id": 101,
+  "global_seed": 42,
+  "ruta_dataset": "../datos/brisc2025_depurado",
+  "ruta_manifest": "../datos/bisrc_manifest_depurado/manifest.csv",
+  "mostrar_imagenes": false,
+  "politica_resultados": "blando",
+  "decisiones_vinculadas": ["DEC-001"],
+  "experimentos": {
+    "1": {"id": 1, "type": "auditoria_calidad"},
+    "2": {"id": 2, "type": "estadisticas_bd"},
+    "3": {"id": 3, "type": "extraer_caracteristicas"},
+    "4": {
+      "id": 4,
+      "type": "correlaciones",
+      "dependencias": [{"id_experimento": 3, "artefactos": [{"clave": "caracteristicas_imagenes"}]}]
+    },
+    "5": {"id": 5, "type": "generar_particiones", "n_folds": 5}
+  }
+}
