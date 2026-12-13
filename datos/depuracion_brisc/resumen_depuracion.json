@@ -1,0 +1,60 @@
+{
+  "politica": "DEC-003",
+  "auditoria_origen": "D:\\Documents\\UAB 3r\\ApC\\PLAB\\APC_Cas_Kaggle_2026_v2\\repo\\Resultados_Experimentos\\auditoria_brisc_definitiva",
+  "sha256_manifest_origen": "23e8a199a1c6424a70cb4514c3ffecf75b596f0ec3125099db16fad94de7acda",
+  "sha256_dataset_origen": "bae8dfa201b63adfa55acfa3c321882449c0a1e13352f9cb353b33db67e3425f",
+  "sha256_manifest_depurado": "6226aa8c226480125c8e399c3e27bdb4dbd886b47871c3467c1004b7d0c255bd",
+  "sha256_dataset_depurado": "eb190c312a9b53aed0988dbb341dfe01d942e003c57e07c8b03fdc90dd4e5f24",
+  "sha256_exclusiones": "9597946df2fbea1ba06577238f8edf4e37b0037475ac3bd924358ca8d1183052",
+  "antes": {
+    "test": 1000,
+    "train": 5000
+  },
+  "despues": {
+    "test": 1000,
+    "train": 4944
+  },
+  "exclusiones": 56,
+  "motivos": {
+    "conflicto_plano": 22,
+    "duplicado_intra_train": 25,
+    "duplicado_train_test": 9
+  },
+  "test_identico_por_ruta_y_sha256": true,
+  "estratos_train": {
+    "glioma_ax": 394,
+    "glioma_co": 430,
+    "glioma_sa": 323,
+    "meningioma_ax": 407,
+    "meningioma_co": 418,
+    "meningioma_sa": 474,
+    "no_tumor_ax": 352,
+    "no_tumor_co": 310,
+    "no_tumor_sa": 396,
+    "pituitary_ax": 424,
+    "pituitary_co": 502,
+    "pituitary_sa": 514
+  },
+  "duplicados_restantes": {
+    "grupos": 5,
+    "imagenes_implicadas": 10,
+    "copias_redundantes": 5,
+    "imagenes_por_split": {
+      "train": 0,
+      "test": 10,
+      "desconocido": 0
+    },
+    "grupos_por_tipo": {
+      "intra_train": 0,
+      "intra_test": 5,
+      "entre_splits": 0,
+      "conflicto_diagnostico": 0,
+      "conflicto_plano": 2
+    },
+    "imagenes_compartidas_por_split": {
+      "train": 0,
+      "test": 0
+    }
+  },
+  "limitacion": "SHA-256 no garantiza independencia por paciente ni detecta duplicados perceptuales."
+}

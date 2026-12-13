@@ -1,0 +1,280 @@
+{
+  "id": 105,
+  "global_seed": 42,
+  "ruta_dataset": "../datos/brisc2025_depurado",
+  "ruta_manifest": "../datos/brisc_manifest_depurado/manifest.csv",
+  "mostrar_imagenes": false,
+  "politica_resultados": "blando",
+  "decisiones_vinculadas": [
+    "DEC-001",
+    "DEC-002",
+    "DEC-003"
+  ],
+  "experimentos": {
+    "3": {
+      "id": 3,
+      "type": "extraer_caracteristicas"
+    },
+    "4": {
+      "id": 4,
+      "type": "correlaciones",
+      "dependencias": [
+        {
+          "id_experimento": 3,
+          "artefactos": [
+            {
+              "clave": "caracteristicas_imagenes"
+            }
+          ]
+        }
+      ]
+    },
+    "5": {
+      "id": 5,
+      "type": "generar_particiones",
+      "n_folds": 5
+    },
+    "6": {
+      "id": 6,
+      "type": "baselines",
+      "dependencias": [
+        {
+          "id_experimento": 5,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ]
+    },
+    "7": {
+      "id": 7,
+      "type": "preprocesar_imagenes",
+      "backbone": "resnet50",
+      "resolucion": 224,
+      "dependencias": [
+        {
+          "id_experimento": 5,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ],
+      "generar_muestras_visuales": true,
+      "numero_muestras_visuales": 8
+    },
+    "8": {
+      "id": 8,
+      "type": "preprocesar_imagenes",
+      "backbone": "vit_b_16",
+      "resolucion": 224,
+      "dependencias": [
+        {
+          "id_experimento": 5,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ],
+      "generar_muestras_visuales": true,
+      "numero_muestras_visuales": 8
+    },
+    "9": {
+      "id": 9,
+      "type": "preprocesar_imagenes",
+      "backbone": "convnext_base",
+      "resolucion": 224,
+      "dependencias": [
+        {
+          "id_experimento": 5,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ],
+      "generar_muestras_visuales": true,
+      "numero_muestras_visuales": 8
+    },
+    "10": {
+      "id": 10,
+      "type": "preprocesar_imagenes",
+      "backbone": "dinov2_vitb14",
+      "resolucion": 224,
+      "dependencias": [
+        {
+          "id_experimento": 5,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ],
+      "generar_muestras_visuales": true,
+      "numero_muestras_visuales": 8
+    },
+    "11": {
+      "id": 11,
+      "type": "comparar_modelos_congelados",
+      "backbones": [
+        {
+          "id": "resnet50",
+          "backbone": "resnet50",
+          "dataset_preprocesado": "dataset_preprocesado_resnet50",
+          "configuracion_preprocesamiento": "configuracion_preprocesamiento_resnet50",
+          "imagenes_preprocesadas": "imagenes_preprocesadas_resnet50"
+        },
+        {
+          "id": "vit_b_16",
+          "backbone": "vit_b_16",
+          "dataset_preprocesado": "dataset_preprocesado_vit_b_16",
+          "configuracion_preprocesamiento": "configuracion_preprocesamiento_vit_b_16",
+          "imagenes_preprocesadas": "imagenes_preprocesadas_vit_b_16"
+        },
+        {
+          "id": "convnext_base",
+          "backbone": "convnext_base",
+          "dataset_preprocesado": "dataset_preprocesado_convnext_base",
+          "configuracion_preprocesamiento": "configuracion_preprocesamiento_convnext_base",
+          "imagenes_preprocesadas": "imagenes_preprocesadas_convnext_base"
+        },
+        {
+          "id": "dinov2_vitb14",
+          "backbone": "dinov2_vitb14",
+          "dataset_preprocesado": "dataset_preprocesado_dinov2_vitb14",
+          "configuracion_preprocesamiento": "configuracion_preprocesamiento_dinov2_vitb14",
+          "imagenes_preprocesadas": "imagenes_preprocesadas_dinov2_vitb14"
+        }
+      ],
+      "clasificadores": [
+        {
+          "tipo": "linear"
+        },
+        {
+          "tipo": "mlp",
+          "capas_ocultas": [
+            [
+              128
+            ]
+          ],
+          "activacion": [
+            "relu"
+          ],
+          "dropout": [
+            0.0,
+            0.2
+          ]
+        }
+      ],
+      "grid_entrenamiento": {
+        "learning_rate": [
+          0.001,
+          0.0001
+        ],
+        "weight_decay": [
+          0.0,
+          0.0001
+        ],
+        "epocas": [
+          20
+        ],
+        "batch_size": [
+          64
+        ],
+        "balancear_clases": [
+          false
+        ]
+      },
+      "guardado_modelos": {
+        "estrategia": "mejores_por_backbone",
+        "top_k": 1
+      },
+      "dependencias": [
+        {
+          "id_experimento": 5,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        },
+        {
+          "id_experimento": 7,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado",
+              "entrada": "dataset_preprocesado_resnet50"
+            },
+            {
+              "clave": "configuracion_preprocesamiento",
+              "entrada": "configuracion_preprocesamiento_resnet50"
+            },
+            {
+              "clave": "imagenes_preprocesadas",
+              "entrada": "imagenes_preprocesadas_resnet50"
+            }
+          ]
+        },
+        {
+          "id_experimento": 8,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado",
+              "entrada": "dataset_preprocesado_vit_b_16"
+            },
+            {
+              "clave": "configuracion_preprocesamiento",
+              "entrada": "configuracion_preprocesamiento_vit_b_16"
+            },
+            {
+              "clave": "imagenes_preprocesadas",
+              "entrada": "imagenes_preprocesadas_vit_b_16"
+            }
+          ]
+        },
+        {
+          "id_experimento": 9,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado",
+              "entrada": "dataset_preprocesado_convnext_base"
+            },
+            {
+              "clave": "configuracion_preprocesamiento",
+              "entrada": "configuracion_preprocesamiento_convnext_base"
+            },
+            {
+              "clave": "imagenes_preprocesadas",
+              "entrada": "imagenes_preprocesadas_convnext_base"
+            }
+          ]
+        },
+        {
+          "id_experimento": 10,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado",
+              "entrada": "dataset_preprocesado_dinov2_vitb14"
+            },
+            {
+              "clave": "configuracion_preprocesamiento",
+              "entrada": "configuracion_preprocesamiento_dinov2_vitb14"
+            },
+            {
+              "clave": "imagenes_preprocesadas",
+              "entrada": "imagenes_preprocesadas_dinov2_vitb14"
+            }
+          ]
+        }
+      ],
+      "guardar_embeddings": true
+    }
+  }
+}
