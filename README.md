@@ -289,10 +289,17 @@ Los ZIP de `Resultados_Experimentos/` sirven para consultar los resultados y su 
 | Auditoría de la BD original | [auditoria_brisc_definitiva.zip](Resultados_Experimentos/auditoria_brisc_definitiva.zip) |
 | Auditoría de la BD depurada | [auditoria_brisc_depurado.zip](Resultados_Experimentos/auditoria_brisc_depurado.zip) |
 | EDA y comparación de modelos | [eda_entrenamiento_brisc_definitivo - comprimido.zip](Resultados_Experimentos/eda_entrenamiento_brisc_definitivo%20-%20comprimido.zip) |
-| Entrenamiento definitivo | [entrenamiento_final_brisc_definitivo.zip](Resultados_Experimentos/entrenamiento_final_brisc_definitivo.zip) |
+| Entrenamiento definitivo | [entrenamiento_final_brisc_definitivo - comprimido.zip](Resultados_Experimentos/entrenamiento_final_brisc_definitivo%20-%20comprimido.zip) |
 | Evaluación final y subgrupos | [evaluacion_final_brisc_definitiva.zip](Resultados_Experimentos/evaluacion_final_brisc_definitiva.zip) |
 
 El ZIP del EDA omite los resultados de `preprocesar_imagenes` y los embeddings de `comparar_modelos_congelados`. Conserva el ranking, las predicciones OOF y los registros de reproducibilidad.
+
+Por el límite de tamaño de GitHub, el ZIP del entrenamiento definitivo omite los resultados de dos pasos de `importar_artefactos`:
+
+- **ID 1.** `configuracion_ganadora` (JSON del experimento 11 de la ejecución de EDA y comparación).
+- **ID 2.** `dataset_preprocesado` (CSV), `configuracion_preprocesamiento` (JSON) e `imagenes_preprocesadas` (directorio del experimento 9 de esa misma ejecución, correspondiente a ConvNeXt).
+
+Estos artefactos se pueden recuperar de la ejecución anterior siguiendo el [orden de reproducción del proyecto](#orden-de-reproducción-del-proyecto). La exclusión solo afecta al ZIP publicado en GitHub. La ejecución original y los resultados científicos del entrenamiento definitivo se conservan íntegros.
 
 ### Pruebas
 
