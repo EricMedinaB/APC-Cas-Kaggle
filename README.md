@@ -68,10 +68,10 @@ BRISC carece de identificadores de paciente. Pueden existir cortes del mismo pac
 
 ## Entrenamiento y selección
 
-La implementación está preparada y queda pendiente su ejecución con la versión depurada. El flujo usa las asignaciones del EDA definitivo. Las baselines y los cuatro perfiles de preprocesamiento son ramas independientes del grafo, con las asignaciones como entrada común. La comparación usa la media de **Balanced Misclassification Cost (BMC)** con penalización 5 para tumores predichos como `no_tumor`. Véase [DEC-002](decisiones/DEC-002_seleccion_bmc_brisc.md).
+Los flujos de EDA y entrenamiento están verificados con datos sintéticos. Queda pendiente su ejecución científica con la versión depurada. El flujo usa las asignaciones del EDA definitivo. Las baselines y los cuatro perfiles de preprocesamiento son ramas independientes del grafo, con las asignaciones como entrada común. La comparación usa la media de **Balanced Misclassification Cost (BMC)** con penalización 5 para tumores predichos como `no_tumor`. Véase [DEC-002](decisiones/DEC-002_seleccion_bmc_brisc.md).
 
 1. Ejecuta primero el pipeline de EDA definitivo. En `configuraciones/entrenamiento_brisc.json` sustituye `__RUN_EDA_CON_FOLDS__` por la ruta de esa ejecución. El productor de asignaciones es el paso 5 de la configuración EDA suministrada.
-2. Una vez terminada la comparación, contrasta sus resultados de validación cruzada con las dos baselines antes de acceder al test. Para el ajuste final, completa ambos marcadores de ruta de `configuraciones/entrenamiento_final_brisc.json`. En el segundo importador indica el ID del preprocesador que corresponde a `entrada_backbone` del JSON ganador. Los IDs 3, 4, 5 y 6 corresponden a ResNet-50, ViT-B/16, ConvNeXt-Base y DINOv2 ViT-B/14, respectivamente. El ID 3 del importador es un valor de plantilla.
+2. Revisa que `comparacion_completa` sea `true` en `resumen_comparacion.json` y contrasta sus resultados de validación cruzada con las dos baselines antes de acceder al test. Una ejecución parcial puede producir una ganadora provisional para diagnóstico. Para el ajuste final, completa ambos marcadores de ruta de `configuraciones/entrenamiento_final_brisc.json`. En el segundo importador indica el ID del preprocesador que corresponde a `entrada_backbone` del JSON ganador. Los IDs 3, 4, 5 y 6 corresponden a ResNet-50, ViT-B/16, ConvNeXt-Base y DINOv2 ViT-B/14, respectivamente. El ID 3 del importador es un valor de plantilla.
 3. Ejecuta los comandos de cada fase tras completar sus rutas, desde `repo/`.
 
 ```bash
@@ -81,25 +81,25 @@ python main.py --config configuraciones/entrenamiento_final_brisc.json --check
 python main.py --config configuraciones/entrenamiento_final_brisc.json
 ```
 
+La configuración inicial publica ocho pares original–preparada por perfil y guarda un NPZ de embeddings por perfil. Los cuatro conjuntos requieren alrededor de 92 MB en matrices float32 con 5.000 imágenes, antes de compresión, rutas y metadatos.
+
 La comparación necesita pesos preentrenados y el código de la revisión de DINOv2 que fija el repositorio. El ajuste final requiere sus archivos de caché con las mismas huellas. Las referencias KNN se guardan con Joblib y deben proceder de una fuente de confianza. Los contratos de entrada, salida, carga y gráficos se describen en la [guía de experimentos](src/experimentos/README.md#entrenamiento-brisc).
 
 Quedan pendientes la ejecución del EDA definitivo y del entrenamiento, la interpretación de CV, la selección efectiva, el ajuste final, la adaptación del evaluador con el test oficial, el análisis de errores y el notebook académico. El enunciado requiere justificar la métrica y comparar mediante validación cruzada al menos cuatro modelos con búsqueda de hiperparámetros. La configuración cubre esa comparación, y los resultados y su interpretación necesitan ejecuciones reales.
 
 ## Pruebas
 
-Estas pruebas aisladas verifican contratos y cálculos de entrenamiento con datos ficticios.
-
-```bash
-python -m pytest -q --basetemp .pytest_cache/brisc-entrenamiento-unit tests/test_metricas_entrenamiento_brisc.py tests/test_contratos_entrenamiento_brisc.py
-```
-
-`tests/test_integracion_entrenamiento_brisc.py` ejecuta pipelines sintéticos y ajustes de juguete. Se reserva para la verificación posterior de extremo a extremo.
+Las pruebas aíslan el cálculo de métricas, la geometría, los contratos y los gráficos. La suite incluye la integración del EDA, el bloqueo de particiones con duplicados, la reimportación de artefactos, la comparación y el ajuste final con cabezas de juguete y backbones de prueba. Cada ejecución de integración usa un conjunto temporal de 72 imágenes de train y 12 de test sintéticas o una variante sintética con duplicados.
 
 ```bash
 python -m pytest -q --basetemp .pytest_cache/brisc-tests
 ```
 
-Las pruebas crean un dataset temporal con 72 imágenes de train y 12 de test. Ejecutan el pipeline de auditoría, el EDA completo y la reimportación de características. También prueban que un duplicado exacto entre splits bloquea los folds. La ruta temporal corta mantiene los nombres de artefactos por debajo del límite clásico de Windows.
+La comprobación separada de pesos oficiales carga los cuatro backbones, extrae embeddings de dos imágenes sintéticas, contrasta tamaños de batch y recupera un checkpoint con una cabeza de prueba. Usa la caché local de Torch y obtiene los pesos oficiales si faltan. Se verificó en CPU y CUDA con PyTorch 2.10.0 y TorchVision 0.25.0. En CUDA la comprobación desactiva TF32 para contrastar lotes en FP32. Usa el argumento `--dispositivo cpu` si careces de CUDA.
+
+```bash
+python scripts/verificar_backbones.py --dispositivo cuda
+```
 
 ## Uso de IA
 

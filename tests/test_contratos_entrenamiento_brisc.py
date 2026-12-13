@@ -2,6 +2,7 @@
 
 import io
 import json
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,7 +16,10 @@ from torch import nn
 
 from models.mod_comparacion_congelados import expandirConfiguraciones
 from models.mod_entrenamiento_brisc import ConfiguracionGanadoraBRISC, PreprocesamientoBRISC
-from src.experimentos.entrenamiento_clasificadores.comparar_modelos_congelados import seleccionarCheckpoints
+from src.experimentos.entrenamiento_clasificadores.comparar_modelos_congelados import (
+    _resumenComparacion, seleccionarCheckpoints,
+)
+from src.experimentos.entrenamiento_clasificadores.preprocesar_imagenes import _seleccionarMuestras
 from src.experimentos.entrenamiento_clasificadores.entrenar_modelo_final import validarSeleccionPreparada
 from src.experimentos.registro_experimentos import resolverExperimento
 from src.utils import ajuste_brisc
@@ -184,9 +188,25 @@ def test_grid_y_configuraciones_sin_ejecutar():
         if nombre == "entrenamiento_brisc.json":
             params = configuracion.experimentos[7]
             grid = expandirConfiguraciones(params.backbones, params.clasificadores, params.grid_entrenamiento)
-            assert len(grid) == 48
-            assert sum(c.clasificador.tipo == "linear" for c in grid) == 16
+            redes = {"resnet50", "vit_b_16", "convnext_base", "dinov2_vitb14"}
+            assert {b.backbone for b in params.backbones} == redes
+            assert {p.backbone for p in configuracion.experimentos.values()
+                    if p.type == "preprocesar_imagenes" and p.generar_muestras_visuales
+                    and p.numero_muestras_visuales == 8 and p.resolucion == 224} == redes
+            assert params.guardar_embeddings
+            assert Counter((c.entrada, c.clasificador.tipo) for c in grid) == {
+                (red, tipo): n for red in redes for tipo, n in (("linear", 4), ("mlp", 8))
+            }
+            assert len(grid) * 5 == 240
             assert {c.entrenamiento.epocas for c in grid} == {20}
+            assert {c.entrenamiento.learning_rate for c in grid} == {0.001, 0.0001}
+            assert {c.entrenamiento.weight_decay for c in grid} == {0, 0.0001}
+            assert {c.entrenamiento.batch_size for c in grid} == {64}
+            assert {c.entrenamiento.balancear_clases for c in grid} == {False}
+            mlp = [c.clasificador for c in grid if c.clasificador.tipo == "mlp"]
+            assert {tuple(c.capas_ocultas) for c in mlp} == {(128,)}
+            assert {c.activacion for c in mlp} == {"relu"}
+            assert {c.dropout for c in mlp} == {0, 0.2}
             invalido = json.loads(params.model_dump_json())
             with pytest.raises(ValidationError, match="optimizador"):
                 type(params).model_validate(invalido | {"optimizador": {"tipo": "sgd"}})
@@ -203,3 +223,40 @@ def test_pesos_de_clase_se_calculan_sobre_la_muestra_de_ajuste():
     pesos = ajuste_brisc.pesosCabeza(etiquetas, True)
     assert torch.allclose(pesos, torch.tensor([1.5, 1.5, 1.5, 0.5, 0.5, 0.5]))
     assert torch.all(ajuste_brisc.pesosCabeza(etiquetas, False) == 1)
+
+
+def test_muestras_representan_geometrias_y_son_independientes_del_orden():
+    variantes = [
+        ((512, 512), "glioma", "ax"),
+        ((40, 40), "meningioma", "co"),
+        ((20, 40), "no_tumor", "sa"),
+        ((40, 20), "glioma", "co"),
+        ((20, 40), "pituitary", "ax"),
+    ]
+    filas = [{"relative_path": f"train/{i}.jpg", "tumor_label": tumor, "plane_code": plano}
+             for i, (_, tumor, plano) in enumerate(variantes)]
+    geometria = {fila["relative_path"]: {"dimensiones_con_exif": dims}
+                 for fila, (dims, _, _) in zip(filas, variantes, strict=True)}
+    elegidas = _seleccionarMuestras(filas[::-1], geometria, 8)
+    assert elegidas == _seleccionarMuestras(filas, geometria, 8) == filas
+    assert {fila["tumor_label"] for fila in elegidas} == {"glioma", "meningioma", "no_tumor", "pituitary"}
+    assert {fila["plane_code"] for fila in elegidas} == {"ax", "co", "sa"}
+
+
+def test_resumen_comparacion_parcial_identifica_backbone_y_motivo():
+    completa = {"id_configuracion": "c1", "backbone": "resnet50", "entrada_backbone": "r",
+                "clasificador": "linear", "estado": "completa", "folds_completos": 5}
+    parcial = {"id_configuracion": "c2", "backbone": "resnet50", "estado": "incompleta", "folds_completos": 1}
+    fallida = {"id_configuracion": "c3", "backbone": "vit_b_16", "estado": "incompleta", "folds_completos": 0}
+    detalles = {r["id_configuracion"]: {"resumen": r} for r in (completa, parcial, fallida)}
+    resumen = _resumenComparacion([completa], detalles, {}, {"c3": "No se pudo cargar el backbone"}, ORIGEN)
+    assert resumen["estado_comparacion"] == "parcial" and not resumen["comparacion_completa"]
+    assert resumen["ganadora"] == completa
+    assert resumen["configuraciones_previstas"] == 3
+    assert resumen["configuraciones_completas"] == resumen["configuraciones_incompletas"] == resumen["configuraciones_fallidas"] == 1
+    assert resumen["cobertura_por_backbone"] == {
+        "resnet50": {"previstas": 2, "completas": 1, "incompletas": 1, "fallidas": 0},
+        "vit_b_16": {"previstas": 1, "completas": 0, "incompletas": 0, "fallidas": 1},
+    }
+    assert resumen["backbones_sin_configuracion_completa"] == ["vit_b_16"]
+    assert resumen["incidencias"]["c3"] == "No se pudo cargar el backbone"

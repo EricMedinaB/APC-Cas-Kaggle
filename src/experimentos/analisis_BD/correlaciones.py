@@ -12,11 +12,11 @@ import pandas as pd
 from models.mod_experimentos import ENTRADA_CARACTERISTICAS
 from models.mod_resultados import ResultadosCorrelaciones
 from src.experimentos.analisis_BD.resultados_eda import (
-    COLORES_DIAGNOSTICO, COLORES_PLANO, guardarFigura, manifestContexto,
-    mapaCalor, procedencia, publicarArtefactos, resumenNumerico, salidasPrevistas,
+    manifestContexto, procedencia, publicarArtefactos, resumenNumerico, salidasPrevistas,
 )
 from src.experimentos.experimento_base import ExperimentoBase
 from src.utils.caracteristicas_brisc import CARACTERISTICAS, FAMILIAS, VERSION_CARACTERISTICAS
+from src.utils.graficos_brisc import COLORES_DIAGNOSTICO, COLORES_PLANO, guardarFigura, mapaCalor
 from src.utils.utils_brisc import DIAGNOSTICOS, NUMERICAS_TECNICAS, PLANOS, geometria
 
 NUMERICAS = NUMERICAS_TECNICAS + CARACTERISTICAS

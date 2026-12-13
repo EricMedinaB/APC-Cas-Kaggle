@@ -11,11 +11,13 @@ import numpy as np
 
 from models.mod_resultados import ResultadosEstadisticasBD
 from src.experimentos.analisis_BD.resultados_eda import (
-    COLORES_DIAGNOSTICO, COLORES_ESTADO, COLORES_PLANO, COLORES_SPLIT, barras, completitud,
-    etiquetarRecuentos, guardarFigura,
-    manifestContexto, mapaCalor, porcentaje, procedencia, publicarArtefactos, resumenNumerico, salidasPrevistas,
+    barras, completitud, etiquetarRecuentos, manifestContexto, porcentaje, procedencia, publicarArtefactos,
+    resumenNumerico, salidasPrevistas,
 )
 from src.experimentos.experimento_base import ExperimentoBase
+from src.utils.graficos_brisc import (
+    COLORES_DIAGNOSTICO, COLORES_ESTADO, COLORES_PLANO, COLORES_SPLIT, guardarFigura, mapaCalor,
+)
 from src.utils.utils_brisc import (
     CAMPOS_MANIFEST, DIAGNOSTICOS, ESTRATOS, PLANOS, SPLITS, ManifestBRISC, estrato, geometria,
 )

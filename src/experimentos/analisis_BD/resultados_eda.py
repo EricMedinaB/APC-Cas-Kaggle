@@ -4,7 +4,6 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.ticker import MaxNLocator
@@ -12,14 +11,9 @@ from matplotlib.ticker import MaxNLocator
 from models.mod_artefactos import Artefacto, EspecificacionArtefacto
 from src.experimentos.contexto_experimento import ContextoExperimento
 from src.utils.archivos import guardarCSV, guardarDatosJSON
+from src.utils.graficos_brisc import COLOR_GENERAL
 from src.utils.reproducibilidad import sha256Archivo
-from src.utils.utils_brisc import DIAGNOSTICOS, PLANOS, SPLITS, ManifestBRISC, cargarManifest
-
-COLORES_DIAGNOSTICO = dict(zip(DIAGNOSTICOS, ("#2369a1", "#cf7029", "#2c886a", "#8c5a9e")))
-COLORES_SPLIT = dict(zip(SPLITS, ("#276584", "#a14c35")))
-COLORES_PLANO = dict(zip(PLANOS, ("#597922", "#875695", "#176d73")))
-COLOR_GENERAL = "#476781"
-COLORES_ESTADO = {"valido": "#2c886a", "ausente": "#b27731", "invalido": "#a34548"}
+from src.utils.utils_brisc import ManifestBRISC, cargarManifest
 
 
 def manifestContexto(contexto: ContextoExperimento) -> ManifestBRISC:
@@ -58,17 +52,6 @@ def publicarArtefactos(
         artefactos[clave] = Artefacto(tipo="json", ruta=ruta, metadata=origen)
     artefactos["graficos"] = Artefacto(tipo="directorio", ruta=directorio / "graficos", metadata=origen)
     return artefactos
-
-
-def guardarFigura(figura, contexto: ContextoExperimento, nombre: str, formato: str) -> None:
-    try:
-        carpeta = Path(contexto.directorio) / "graficos"
-        carpeta.mkdir(parents=True, exist_ok=True)
-        figura.savefig(carpeta / f"{nombre}.{formato}", dpi=170, bbox_inches="tight", facecolor="white")
-        if contexto.mostrar_imagenes:
-            plt.show()
-    finally:
-        plt.close(figura)
 
 
 def porcentaje(n: int, total: int) -> float | None:
@@ -116,15 +99,3 @@ def etiquetarRecuentos(ax, valores: Sequence[int], total: int) -> None:
     ax.bar_label(ax.containers[0], labels=etiquetas, padding=4)
     ax.set_xlim(0, max(1, max(valores, default=0)) * 1.45)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-
-
-def mapaCalor(figura, ax, matriz, filas, columnas, titulo, *, vmin=0, vmax=1, cmap="Blues", unidad=""):
-    color = plt.get_cmap(cmap).copy()
-    color.set_bad("#ebedf0")
-    imagen = ax.imshow(np.ma.masked_invalid(np.asarray(matriz, dtype=float)), aspect="auto",
-                       vmin=vmin, vmax=vmax, cmap=color, interpolation="nearest")
-    ax.set_xticks(range(len(columnas)), columnas, rotation=45, ha="right")
-    ax.set_yticks(range(len(filas)), filas)
-    ax.set_title(titulo)
-    figura.colorbar(imagen, ax=ax, shrink=0.85, label=unidad)
-    return imagen

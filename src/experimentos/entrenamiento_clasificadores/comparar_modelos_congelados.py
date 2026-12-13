@@ -1,6 +1,7 @@
 """Compara cabezas Linear y MLP con embeddings congelados y folds comunes de BRISC."""
 
 import json
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -99,17 +100,38 @@ def _configuracionSeleccionada(configuracion, entrada, detalle, perfil, pesos, b
     )
 
 
-def _resumenComparacion(ranking, perfiles, incidencias, origen):
-    por_backbone, por_cabeza, por_entrada_cabeza = {}, {}, {}
+def _resumenComparacion(ranking, detalles, perfiles, incidencias, origen):
+    estados = ("completa", "incompleta", "fallida")
+    por_backbone = {}
+    for detalle in detalles.values():
+        fila = detalle["resumen"]
+        estado = fila["estado"]
+        if estado == "incompleta" and fila["folds_completos"] == 0:
+            estado = "fallida"
+        por_backbone.setdefault(fila["backbone"], Counter())[estado] += 1
+    totales = {estado: sum(c[estado] for c in por_backbone.values()) for estado in estados}
+    completa = bool(ranking) and len(ranking) == len(detalles)
+    mejores_backbones, por_cabeza, por_entrada_cabeza = {}, {}, {}
     for fila in ranking:
-        por_backbone.setdefault(fila["backbone"], fila)
+        mejores_backbones.setdefault(fila["backbone"], fila)
         por_cabeza.setdefault(fila["clasificador"], fila)
         por_entrada_cabeza.setdefault(f"{fila['entrada_backbone']}/{fila['clasificador']}", fila)
     return {
         "metrica_principal": BMC, "direccion": "minimizar", "penalizacion_principal": COSTE_PRINCIPAL,
         "desempates": ["f1_macro_media descendente", "id_configuracion ascendente"],
         "ganadora": ranking[0] if ranking else None, "configuraciones_completas": len(ranking),
-        "mejor_por_backbone": por_backbone, "mejor_por_cabeza": por_cabeza,
+        "comparacion_completa": completa,
+        "estado_comparacion": "completa" if completa else "parcial" if ranking else "fallida",
+        "configuraciones_previstas": len(detalles),
+        "configuraciones_incompletas": totales["incompleta"],
+        "configuraciones_fallidas": totales["fallida"],
+        "cobertura_por_backbone": {
+            nombre: {"previstas": c.total(), "completas": c["completa"],
+                     "incompletas": c["incompleta"], "fallidas": c["fallida"]}
+            for nombre, c in por_backbone.items()
+        },
+        "backbones_sin_configuracion_completa": [b for b, c in por_backbone.items() if not c["completa"]],
+        "mejor_por_backbone": mejores_backbones, "mejor_por_cabeza": por_cabeza,
         "mejor_por_entrada_y_cabeza": por_entrada_cabeza, "perfiles": perfiles, "incidencias": incidencias,
         "procedencia": origen, "limitacion": "Los mismos folds intervienen en el grid y la estimación OOF de la ganadora.",
     }
@@ -172,24 +194,33 @@ class ExperimentoCompararModelosCongelados(ExperimentoBase):
             perfil = cargarPreprocesado(entradas, datos, backbone=entrada.backbone, pesos=entrada.pesos)
             clave_perfil = perfil.sha256_contrato
             if clave_perfil in extraidos:
-                embeddings, dimension, pesos, batch_size = extraidos[clave_perfil]
+                embeddings, dimension, pesos, batch_size, id_extraccion = extraidos[clave_perfil]
+                segundos_extraccion = None
             else:
                 backbone, dimension, pesos = crearBackbone(entrada.backbone, dispositivo, identificador_pesos=perfil.contrato.pesos)
+                inicio_extraccion = perf_counter()
                 try:
                     embeddings = embeddingsPreparados(backbone, dimension, perfil, dispositivo, batch_size, parametros.num_workers)
                 finally:
                     del backbone
-                extraidos[clave_perfil] = embeddings, dimension, pesos, batch_size
+                segundos_extraccion = perf_counter() - inicio_extraccion
+                id_extraccion = entrada.id
+                extraidos[clave_perfil] = embeddings, dimension, pesos, batch_size, id_extraccion
             perfiles[entrada.id] = {
                 **identidad, "pesos": pesos, "sha256_preprocesamiento": perfil.sha256_contrato,
                 "segundos_preparacion_embeddings": perf_counter() - t0,
+                "segundos_extraccion_embeddings": segundos_extraccion,
+                "entrada_extraccion": id_extraccion,
                 "dimension_embedding": dimension, "batch_size_embeddings": batch_size,
             }
             if parametros.guardar_embeddings:
+                ruta_embeddings = base / "embeddings" / f"{id_extraccion}.npz"
+                perfiles[entrada.id]["archivo_embeddings"] = ruta_embeddings.name
+            if parametros.guardar_embeddings and not ruta_embeddings.is_file():
                 metadata = json.dumps({"version": 1, **perfiles[entrada.id], "procedencia": datos.origen,
                                        "preprocesamiento": perfil.contrato.model_dump(mode="json")})
                 guardarNPZ({"relative_path": np.asarray(datos.rutas), "embeddings": embeddings.numpy(),
-                            "metadata": np.asarray(metadata)}, base / "embeddings" / f"{entrada.id}.npz")
+                            "metadata": np.asarray(metadata)}, ruta_embeddings)
         except ERRORES_DE_AJUSTE as error:
             for c in grupo:
                 id_c = c.id
@@ -198,7 +229,8 @@ class ExperimentoCompararModelosCongelados(ExperimentoBase):
                     "folds": [{"fold": fold, "estado": "fallido", "error": str(error)}
                               for fold in sorted(set(datos.folds.tolist()))],
                     "oof": None, "resumen": {"id_configuracion": id_c, **identidad,
-                                             "clasificador": c.clasificador.tipo, "estado": "incompleta"},
+                                             "clasificador": c.clasificador.tipo, "estado": "incompleta",
+                                             "folds_completos": 0, "folds_previstos": len(set(datos.folds.tolist()))},
                 }
             return
 
@@ -223,17 +255,21 @@ class ExperimentoCompararModelosCongelados(ExperimentoBase):
         artefactos = publicarCV(base, origen, detalles, ranking, sensibilidad)
         fallidos = {}
         resumen = base / "resumen_comparacion.json"
-        guardarDatosJSON(_resumenComparacion(ranking, perfiles, incidencias, origen), resumen)
+        cobertura = _resumenComparacion(ranking, detalles, perfiles, incidencias, origen)
+        guardarDatosJSON(cobertura, resumen)
         artefactos["resumen_comparacion"] = publicar("json", resumen, origen)
         if ranking:
             seleccion = selecciones[ranking[0]["id_configuracion"]]
             ruta = base / f"{GANADORA_BRISC}.json"
             guardarDatosJSON(seleccion.model_dump(mode="json"), ruta)
-            artefactos[GANADORA_BRISC] = publicar("json", ruta, origen)
+            artefactos[GANADORA_BRISC] = publicar("json", ruta, {
+                **origen, "comparacion_completa": cobertura["comparacion_completa"],
+                "backbones_sin_configuracion_completa": cobertura["backbones_sin_configuracion_completa"],
+            })
         else:
             fallidos[GANADORA_BRISC] = ErrorArtefacto(tipo="json", error="Ninguna configuración completó todos los folds")
         if self.parametros.graficos.habilitado and ranking:
-            graficarCV(ranking, detalles, sensibilidad, contexto, self.parametros.graficos.max_configuraciones)
+            graficarCV(ranking, detalles, sensibilidad, contexto, self.parametros.graficos.max_configuraciones, perfiles=perfiles)
 
         for clave in ("graficos", "embeddings", "checkpoints"):
             if clave in self.obtenerSalidasPrevistas():

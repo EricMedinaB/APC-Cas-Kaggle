@@ -9,7 +9,7 @@ from PIL import Image, ImageOps, ImageStat
 
 from models.mod_entrenamiento_brisc import PreprocesamientoBRISC
 from src.utils.datos_entrenamiento_brisc import leerArtefacto, leerTabla, validarCobertura, verificarOrigen
-from src.utils.importacion_artefactos import sha256Recurso
+from src.utils.importacion_artefactos import rutaArtefactoParaIO, sha256Recurso
 from src.utils.utils_brisc import PATRON_HASH, rutaImagen
 from src.utils.utils_entrenamiento import ImagenesPreparadas, extraerEmbeddings
 from src.utils.utils_preprocesamiento import obtenerPerfilBackbone
@@ -76,8 +76,9 @@ def cargarPreprocesado(entradas, datos_train, *, backbone=None, pesos=None) -> C
     csv, sha_indice = leerArtefacto(entradas["dataset_preprocesado"], "csv", procedencia)
     imagenes = entradas["imagenes_preprocesadas"]
     sha_imagenes = verificarOrigen(imagenes, "directorio", procedencia)
+    raiz_imagenes = rutaArtefactoParaIO(imagenes.ruta)
     if (sha_indice != contrato.sha256_indice or sha_imagenes != contrato.sha256_imagenes
-            or not imagenes.ruta.is_dir() or sha256Recurso(imagenes.ruta) != sha_imagenes):
+            or not raiz_imagenes.is_dir() or sha256Recurso(raiz_imagenes) != sha_imagenes):
         raise ValueError("Las huellas de la colección preparada no coinciden con el contrato")
 
     filas = leerTabla(csv, COLUMNAS_PREPROCESADAS)
@@ -86,10 +87,10 @@ def cargarPreprocesado(entradas, datos_train, *, backbone=None, pesos=None) -> C
     if (len(nombres) != len(filas) or any(Path(n).suffix != ".png" for n in nombres)
             or any(not PATRON_HASH.fullmatch(r["sha256_procesado"]) for r in filas)):
         raise ValueError("La correspondencia de PNG debe ser uno a uno y tener huellas válidas")
-    if nombres != {p.relative_to(imagenes.ruta).as_posix() for p in imagenes.ruta.rglob("*") if p.is_file()}:
+    if nombres != {p.relative_to(raiz_imagenes).as_posix() for p in raiz_imagenes.rglob("*") if p.is_file()}:
         raise ValueError("El índice de imágenes preparadas debe identificar todos los archivos del directorio")
     alineadas = {r["relative_path"]: r for r in filas}
-    rutas = [rutaImagen(imagenes.ruta, alineadas[r]["processed_path"]) for r in datos_train.rutas]
+    rutas = [rutaImagen(raiz_imagenes, alineadas[r]["processed_path"]) for r in datos_train.rutas]
     huellas = [alineadas[r]["sha256_procesado"] for r in datos_train.rutas]
     return ColeccionPreparadaBRISC(contrato, sha_contrato, rutas, huellas)
 

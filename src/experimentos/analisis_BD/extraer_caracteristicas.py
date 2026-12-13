@@ -14,11 +14,11 @@ from scipy.ndimage import sobel
 from models.mod_experimentos import ENTRADA_CARACTERISTICAS
 from models.mod_resultados import ResultadosExtraerCaracteristicas
 from src.experimentos.analisis_BD.resultados_eda import (
-    COLOR_GENERAL, barras, guardarFigura, manifestContexto,
-    procedencia, publicarArtefactos, resumenNumerico, salidasPrevistas,
+    barras, manifestContexto, procedencia, publicarArtefactos, resumenNumerico, salidasPrevistas,
 )
 from src.experimentos.experimento_base import ExperimentoBase
 from src.utils.caracteristicas_brisc import CARACTERISTICAS, FAMILIAS, VERSION_CARACTERISTICAS
+from src.utils.graficos_brisc import COLOR_GENERAL, guardarFigura
 from src.utils.utils_brisc import ERRORES_IMAGEN, UMBRAL_OSCURO, abrirJPEG, rutaImagen
 
 LADO_MAYOR = 256

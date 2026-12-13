@@ -11,11 +11,11 @@ from sklearn.model_selection import StratifiedKFold
 
 from models.mod_resultados import ResultadosGenerarParticiones
 from src.experimentos.analisis_BD.resultados_eda import (
-    COLORES_DIAGNOSTICO, COLORES_PLANO, barras, guardarFigura,
-    manifestContexto, mapaCalor, procedencia, publicarArtefactos, salidasPrevistas,
+    barras, manifestContexto, procedencia, publicarArtefactos, salidasPrevistas,
 )
 from src.experimentos.experimento_base import ExperimentoBase
 from src.utils.auditoria_brisc import auditarDataset
+from src.utils.graficos_brisc import COLORES_DIAGNOSTICO, COLORES_PLANO, guardarFigura, mapaCalor
 from src.utils.utils_brisc import DIAGNOSTICOS, ESTRATOS, PLANOS, estrato
 from src.utils.validacion_particiones import ErrorIntegridadParticiones, validarFoldsBRISC
 

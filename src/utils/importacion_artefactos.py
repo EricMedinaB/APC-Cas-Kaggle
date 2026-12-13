@@ -18,13 +18,27 @@ import tempfile
 from pathlib import Path
 
 
+def rutaArtefactoParaIO(ruta: Path | str) -> Path:
+    """Admite rutas largas de Windows sin alterar las rutas de los descriptores."""
+    ruta = Path(ruta)
+    if os.name != "nt":
+        return ruta
+    absoluta = os.path.abspath(ruta)
+    prefijo = "\\\\?\\"
+    if absoluta.startswith(prefijo):
+        return Path(absoluta)
+    if absoluta.startswith("\\\\"):
+        return Path(prefijo + "UNC\\" + absoluta[2:])
+    return Path(prefijo + absoluta)
+
+
 def sha256Recurso(ruta: Path | str) -> str:
     """SHA-256 de un archivo o hash v2 de un árbol completo de directorios."""
     return _sha256Recurso(ruta, directorio_v1=False)
 
 
 def _sha256Recurso(ruta: Path | str, *, directorio_v1: bool) -> str:
-    recurso = Path(ruta)
+    recurso = rutaArtefactoParaIO(ruta)
     if recurso.is_symlink():
         raise ValueError(f"No se permiten enlaces simbólicos: {recurso}")
     if not recurso.exists():
@@ -73,8 +87,8 @@ def copiarRecursoVerificado(
     La copia nunca se enlaza al origen. No reemplaza un destino existente.
     La ruta del temporal está en el mismo directorio que el destino.
     """
-    origen = Path(origen)
-    destino = Path(destino)
+    origen = rutaArtefactoParaIO(origen)
+    destino = rutaArtefactoParaIO(destino)
     if destino.exists() or destino.is_symlink():
         raise FileExistsError(f"Ya existe el destino de importación: {destino}")
     if not destino.parent.is_dir():

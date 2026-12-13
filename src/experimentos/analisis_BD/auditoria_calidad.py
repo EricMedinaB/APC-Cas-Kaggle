@@ -9,14 +9,14 @@ import pandas as pd
 
 from models.mod_resultados import ResultadosAuditoriaCalidad
 from src.experimentos.analisis_BD.resultados_eda import (
-    COLORES_DIAGNOSTICO, COLORES_ESTADO, COLORES_SPLIT, barras, completitud, etiquetarRecuentos, guardarFigura,
-    manifestContexto, procedencia, publicarArtefactos, salidasPrevistas,
+    barras, completitud, etiquetarRecuentos, manifestContexto, procedencia, publicarArtefactos, salidasPrevistas,
 )
 from src.experimentos.contexto_experimento import ContextoExperimento
 from src.experimentos.experimento_base import ExperimentoBase
 from src.utils.auditoria_brisc import (
     COLUMNAS_INCIDENCIAS, COLUMNAS_INVENTARIO, POLITICA_CALIDAD, AuditoriaBRISC, auditarDataset,
 )
+from src.utils.graficos_brisc import COLORES_DIAGNOSTICO, COLORES_ESTADO, COLORES_SPLIT, guardarFigura
 from src.utils.utils_brisc import CAMPOS_MANIFEST, DIAGNOSTICOS, SPLITS, ManifestBRISC
 
 CSV = ("inventario_auditado", "incidencias_calidad")

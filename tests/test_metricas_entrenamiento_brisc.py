@@ -47,7 +47,11 @@ def test_ejemplo_ilustrativo_y_sensibilidad():
     for penalizacion in (1, 2, 5, 10):
         diferencia = np.argwhere(matrizCostes(penalizacion) != matrizCostes(1))
         assert diferencia.tolist() == ([] if penalizacion == 1 else [[0, 2], [1, 2], [3, 2]])
-    assert ranking[0]["id_configuracion"] == "b"
+    from src.utils.graficos_entrenamiento_brisc import ganadoresPorEscenario
+
+    ganadores = ganadoresPorEscenario(variantes)
+    assert [ganadores[coste, "b"]["id_configuracion"] for coste in (1, 2, 5, 10)] == ["a", "a", "b", "b"]
+    assert ganadores[5, "global"]["id_configuracion"] == ranking[0]["id_configuracion"] == "b"
 
 
 def test_metricas_tumorales_y_normalizacion_por_clase():
@@ -111,9 +115,10 @@ def test_oof_requiere_indices_exactos_y_guarda_rutas(tmp_path):
 
 
 
-def test_publicacion_y_figuras_cv_sobre_predicciones_ficticias(tmp_path):
+def test_publicacion_y_figuras_cv_sobre_predicciones_ficticias(tmp_path, monkeypatch):
     import json
-    from src.utils.graficos_entrenamiento_brisc import graficarCV
+    from src.utils import graficos_entrenamiento_brisc as graficos
+    from src.utils.graficos_brisc import guardarFigura
     from src.utils.resultados_cv_brisc import publicarCV
 
     etiquetas = np.tile(np.arange(4), 2)
@@ -139,8 +144,39 @@ def test_publicacion_y_figuras_cv_sobre_predicciones_ficticias(tmp_path):
     artefactos = publicarCV(tmp_path, {}, detalles, ranking, sensibilidad)
     publicado = json.loads(artefactos["resultados_detallados"].ruta.read_text(encoding="utf-8"))
     assert publicado["configuraciones"]["c001"]["oof"]["tumores_no_detectados"] == 2
-    graficarCV(ranking, detalles, sensibilidad, SimpleNamespace(directorio=tmp_path, mostrar_imagenes=False))
+    figuras = {}
+
+    def guardar(figura, contexto, nombre, formato):
+        figuras[nombre] = figura
+        guardarFigura(figura, contexto, nombre, formato)
+
+    monkeypatch.setattr(graficos, "guardarFigura", guardar)
+    graficos.graficarCV(ranking, detalles, sensibilidad, SimpleNamespace(directorio=tmp_path, mostrar_imagenes=False))
     assert {p.stem for p in (tmp_path / "graficos").glob("*.png")} == {
         "ranking_bmc", "metricas_cv_y_deteccion", "sensibilidad_costes", "confusiones_c001",
-        "curvas_roc_oof", "ajuste_y_tiempos_cv",
+        "curvas_roc_oof", "ajuste_y_tiempos_cv", "linear_mlp_por_backbone", "ganadores_por_coste",
+    }
+
+    eje_cabezas = figuras["linear_mlp_por_backbone"].axes[0]
+    ausente = next(t for t in eje_cabezas.texts if t.get_text() == "s/d")
+    assert eje_cabezas.get_xlim()[0] < ausente.xy[0] < eje_cabezas.get_xlim()[1]
+    for nombre in ("metricas_cv_y_deteccion", "sensibilidad_costes", "ajuste_y_tiempos_cv"):
+        figura = figuras[nombre]
+        assert len(figura.legends) == 1
+        linea = figura.axes[0].lines[0]
+        assert (linea.get_color(), linea.get_marker()) == (graficos.COLORES_CABEZA["linear"], graficos.MARCADORES["resnet50"])
+    celdas = figuras["ganadores_por_coste"].axes[0].tables[0].get_celld()
+    assert celdas[1, 2].get_text().get_text() == "c001 · Linear"
+
+
+def test_representantes_por_backbone_y_cabeza_usan_orden_oficial():
+    from src.utils.graficos_entrenamiento_brisc import representantesPorCabeza
+
+    lineal = {"backbone": "resnet50", "clasificador": "linear", "estado": "completa"}
+    filas = [dict(lineal, id_configuracion=clave, bmc_media=bmc, f1_macro_media=f1)
+             for clave, bmc, f1 in (("x", 0.1, 0.6), ("z", 0.1, 0.8), ("a", 0.2, 1), ("b", 0.1, 0.8))]
+    filas.append(dict(lineal, id_configuracion="m", bmc_media=0.3, f1_macro_media=0.95, clasificador="mlp"))
+    seleccionadas = representantesPorCabeza(rankingBRISC(filas))
+    assert {clave: fila["id_configuracion"] for clave, fila in seleccionadas.items()} == {
+        ("resnet50", "linear"): "b", ("resnet50", "mlp"): "m",
     }

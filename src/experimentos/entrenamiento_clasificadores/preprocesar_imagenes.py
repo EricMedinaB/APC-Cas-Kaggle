@@ -1,20 +1,21 @@
 """Prepara los PNG de train una vez para cada perfil fijo de backbone."""
 
 from concurrent.futures import ThreadPoolExecutor
-from itertools import chain
+from itertools import chain, repeat
 from pathlib import Path
 from time import perf_counter
 
 import matplotlib.pyplot as plt
 import pandas as pd
+from PIL import Image, ImageOps
 
 from models.mod_entrenamiento_brisc import PreprocesamientoBRISC
 from models.mod_experimentos import ENTRADAS_PREPROCESADAS_BRISC
 from models.mod_resultados import ResultadosPreprocesarImagenes
-from src.experimentos.analisis_BD.resultados_eda import guardarFigura
 from src.experimentos.experimento_base import ExperimentoBase
 from src.utils.archivos import guardarCSV, guardarDatosJSON
 from src.utils.datos_entrenamiento_brisc import cargarTrain, publicar, salidas, validarTipos
+from src.utils.graficos_brisc import guardarFigura
 from src.utils.preprocesamiento_brisc import COLUMNAS_PREPROCESADAS, abrirOriginal, prepararImagen
 from src.utils.reproducibilidad import sha256Archivo
 from src.utils.utils_brisc import rutaImagen
@@ -34,31 +35,46 @@ def _prepararFila(fila, raiz, destino, tamano, interpolacion):
     return {"relative_path": relativa, "processed_path": salida, "sha256_procesado": sha256Archivo(ruta)}, geometria
 
 
-def _muestras(filas, geometria, raiz, destino, contexto, cantidad):
-    grupos = {}
-    for fila in filas:
-        ruta = fila["relative_path"]
-        ancho, alto = geometria[ruta]["dimensiones_con_exif"]
-        forma = ("512 × 512" if (ancho, alto) == (512, 512) else "cuadrada" if ancho == alto
-                 else "horizontal" if ancho > alto else "vertical")
-        for categoria in (forma, fila["tumor_label"], fila["plane_code"]):
-            grupos.setdefault(categoria, fila)
-    elegidas = {}
-    for fila in chain(grupos.values(), filas):
-        elegidas.setdefault(fila["relative_path"], fila)
+def _seleccionarMuestras(filas, geometria, cantidad):
+    """Prioriza las cuatro geometrías y amplía la cobertura de etiquetas."""
+    disponibles = {fila["relative_path"]: fila for fila in sorted(filas, key=lambda r: r["relative_path"])}
+    grupos = [[], [], [], []]
+    for fila in disponibles.values():
+        ancho, alto = geometria[fila["relative_path"]]["dimensiones_con_exif"]
+        grupo = 0 if (ancho, alto) == (512, 512) else 1 if ancho == alto else 2 if ancho < alto else 3
+        grupos[grupo].append(fila)
+
+    elegidas, diagnosticos, planos = [], set(), set()
+    for grupo in chain(grupos, repeat(disponibles.values(), cantidad)):
         if len(elegidas) == cantidad:
             break
-    from PIL import Image, ImageOps
+        candidatas = (fila for fila in grupo if fila["relative_path"] in disponibles)
+        fila = max(candidatas, key=lambda r: int(r["tumor_label"] not in diagnosticos)
+                   + int(r["plane_code"] not in planos), default=None)
+        if fila is not None:
+            elegidas.append(fila)
+            del disponibles[fila["relative_path"]]
+            diagnosticos.add(fila["tumor_label"])
+            planos.add(fila["plane_code"])
+    return elegidas
 
+
+def _muestras(filas, geometria, raiz, destino, contexto, cantidad):
+    elegidas = _seleccionarMuestras(filas, geometria, cantidad)
     figura, ejes = plt.subplots(len(elegidas), 2, squeeze=False, figsize=(7, 2.8 * len(elegidas)),
                                layout="constrained")
-    for ejes_fila, (ruta, fila) in zip(ejes, elegidas.items(), strict=True):
+    for ejes_fila, fila in zip(ejes, elegidas, strict=True):
+        ruta = fila["relative_path"]
         original = ImageOps.exif_transpose(abrirOriginal(rutaImagen(raiz, ruta), fila["sha256"]))
+        ancho, alto = geometria[ruta]["dimensiones_originales"]
+        dimensiones = f"{ancho} × {alto}"
+        if original.size != (ancho, alto):
+            dimensiones += f" · EXIF {original.width} × {original.height}"
         with Image.open(destino / Path(ruta).with_suffix(".png")) as preparada:
             ejes_fila[0].imshow(original, cmap="gray")
             ejes_fila[1].imshow(preparada)
-        ejes_fila[0].set_title(f"Original · {fila['tumor_label']} · {fila['plane_code']}")
-        ejes_fila[1].set_title("PNG preparado")
+            ejes_fila[1].set_title(f"PNG preparado · {preparada.width} × {preparada.height}")
+        ejes_fila[0].set_title(f"Original · {dimensiones}\n{fila['tumor_label']} · {fila['plane_code']}")
         for ax in ejes_fila:
             ax.set_axis_off()
     guardarFigura(figura, contexto, "muestras_preprocesamiento", "png")
