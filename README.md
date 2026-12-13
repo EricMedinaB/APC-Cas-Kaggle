@@ -66,7 +66,34 @@ Test se reserva para la evaluación final. En el EDA se usa para comprobar la es
 
 BRISC carece de identificadores de paciente. Pueden existir cortes del mismo paciente en diferentes subconjuntos, y SHA-256 solo detecta archivos con bytes idénticos. Cualquier escalado, imputación, PCA, selección de variables o remuestreo aprendido deberá ajustarse dentro del conjunto de entrenamiento de cada fold.
 
+## Entrenamiento y selección
+
+La implementación está preparada y queda pendiente su ejecución con la versión depurada. El flujo usa las asignaciones del EDA definitivo. Las baselines y los cuatro perfiles de preprocesamiento son ramas independientes del grafo, con las asignaciones como entrada común. La comparación usa la media de **Balanced Misclassification Cost (BMC)** con penalización 5 para tumores predichos como `no_tumor`. Véase [DEC-002](decisiones/DEC-002_seleccion_bmc_brisc.md).
+
+1. Ejecuta primero el pipeline de EDA definitivo. En `configuraciones/entrenamiento_brisc.json` sustituye `__RUN_EDA_CON_FOLDS__` por la ruta de esa ejecución. El productor de asignaciones es el paso 5 de la configuración EDA suministrada.
+2. Una vez terminada la comparación, contrasta sus resultados de validación cruzada con las dos baselines antes de acceder al test. Para el ajuste final, completa ambos marcadores de ruta de `configuraciones/entrenamiento_final_brisc.json`. En el segundo importador indica el ID del preprocesador que corresponde a `entrada_backbone` del JSON ganador. Los IDs 3, 4, 5 y 6 corresponden a ResNet-50, ViT-B/16, ConvNeXt-Base y DINOv2 ViT-B/14, respectivamente. El ID 3 del importador es un valor de plantilla.
+3. Ejecuta los comandos de cada fase tras completar sus rutas, desde `repo/`.
+
+```bash
+python main.py --config configuraciones/entrenamiento_brisc.json --check
+python main.py --config configuraciones/entrenamiento_brisc.json
+python main.py --config configuraciones/entrenamiento_final_brisc.json --check
+python main.py --config configuraciones/entrenamiento_final_brisc.json
+```
+
+La comparación necesita pesos preentrenados y el código de la revisión de DINOv2 que fija el repositorio. El ajuste final requiere sus archivos de caché con las mismas huellas. Las referencias KNN se guardan con Joblib y deben proceder de una fuente de confianza. Los contratos de entrada, salida, carga y gráficos se describen en la [guía de experimentos](src/experimentos/README.md#entrenamiento-brisc).
+
+Quedan pendientes la ejecución del EDA definitivo y del entrenamiento, la interpretación de CV, la selección efectiva, el ajuste final, la adaptación del evaluador con el test oficial, el análisis de errores y el notebook académico. El enunciado requiere justificar la métrica y comparar mediante validación cruzada al menos cuatro modelos con búsqueda de hiperparámetros. La configuración cubre esa comparación, y los resultados y su interpretación necesitan ejecuciones reales.
+
 ## Pruebas
+
+Estas pruebas aisladas verifican contratos y cálculos de entrenamiento con datos ficticios.
+
+```bash
+python -m pytest -q --basetemp .pytest_cache/brisc-entrenamiento-unit tests/test_metricas_entrenamiento_brisc.py tests/test_contratos_entrenamiento_brisc.py
+```
+
+`tests/test_integracion_entrenamiento_brisc.py` ejecuta pipelines sintéticos y ajustes de juguete. Se reserva para la verificación posterior de extremo a extremo.
 
 ```bash
 python -m pytest -q --basetemp .pytest_cache/brisc-tests

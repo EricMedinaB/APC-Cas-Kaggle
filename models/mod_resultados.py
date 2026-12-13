@@ -77,6 +77,10 @@ class ResultadosBaselines(ResultadosExperimentoBase):
 
     type: Literal["baselines"] = "baselines"
 
+class ResultadosEntrenarModeloFinal(ResultadosExperimentoBase):
+    type: Literal["entrenar_modelo_final"] = "entrenar_modelo_final"
+
+
 class ResultadosCompararModelosCongelados(ResultadosExperimentoBase):
     type: Literal["comparar_modelos_congelados"] = "comparar_modelos_congelados"
     incidencias: dict[str, str] = Field(default_factory=dict)
@@ -304,6 +308,7 @@ ResultadosExperimento: TypeAlias  = Annotated[
         ResultadosPreprocesarImagenes,
         ResultadosBaselines,
         ResultadosCompararModelosCongelados,
+        ResultadosEntrenarModeloFinal,
         ResultadosCompararResoluciones,
         ResultadosCompararAumentaciones,
         ResultadosCompararEnsembles,

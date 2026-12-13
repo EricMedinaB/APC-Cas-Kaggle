@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from models.mod_experimentos import ParametrosExperimento, TIPOS_EDA_BRISC
+from models.mod_experimentos import ParametrosExperimento, TIPOS_EDA_BRISC, TIPOS_ENTRENAMIENTO_BRISC
 from models.mod_resultados import RegistroEjecucionExperimento
 from models.modelos import Seed
 
@@ -51,9 +51,9 @@ class ParametrosPipeline(BaseModel):
     @model_validator(mode="after")
     def validarManifestBRISC(self):
         if self.ruta_manifest is None and any(
-            exp.type in TIPOS_EDA_BRISC for exp in self.experimentos.values()
+            exp.type in (TIPOS_EDA_BRISC | TIPOS_ENTRENAMIENTO_BRISC) for exp in self.experimentos.values()
         ):
-            raise ValueError("Los experimentos de EDA BRISC requieren ruta_manifest")
+            raise ValueError("Los experimentos de BRISC requieren ruta_manifest")
         if isinstance(self.ruta_manifest, str) and not self.ruta_manifest.strip():
             raise ValueError("ruta_manifest no puede estar vacía")
         return self

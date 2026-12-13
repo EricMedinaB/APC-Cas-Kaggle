@@ -1,0 +1,78 @@
+{
+  "id": 103,
+  "ruta_dataset": "../datos/brisc2025_depurado",
+  "ruta_manifest": "../datos/brisc_manifest_depurado/manifest.csv",
+  "global_seed": 42,
+  "mostrar_imagenes": false,
+  "politica_resultados": "blando",
+  "decisiones_vinculadas": [
+    "DEC-001",
+    "DEC-002"
+  ],
+  "experimentos": {
+    "1": {
+      "id": 1,
+      "type": "importar_artefactos",
+      "ruta_run_origen": "__RUN_ENTRENAMIENTO_COMPARADO__",
+      "id_experimento_origen": 7,
+      "artefactos_a_importar": [
+        {
+          "clave_origen": "configuracion_ganadora",
+          "clave_salida": "configuracion_ganadora",
+          "tipo": "json"
+        }
+      ]
+    },
+    "2": {
+      "id": 2,
+      "type": "importar_artefactos",
+      "ruta_run_origen": "__RUN_CON_PREPROCESADO_GANADOR__",
+      "id_experimento_origen": 3,
+      "artefactos_a_importar": [
+        {
+          "clave_origen": "dataset_preprocesado",
+          "clave_salida": "dataset_preprocesado",
+          "tipo": "csv"
+        },
+        {
+          "clave_origen": "configuracion_preprocesamiento",
+          "clave_salida": "configuracion_preprocesamiento",
+          "tipo": "json"
+        },
+        {
+          "clave_origen": "imagenes_preprocesadas",
+          "clave_salida": "imagenes_preprocesadas",
+          "tipo": "directorio"
+        }
+      ]
+    },
+    "3": {
+      "id": 3,
+      "type": "entrenar_modelo_final",
+      "dependencias": [
+        {
+          "id_experimento": 1,
+          "artefactos": [
+            {
+              "clave": "configuracion_ganadora"
+            }
+          ]
+        },
+        {
+          "id_experimento": 2,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado"
+            },
+            {
+              "clave": "configuracion_preprocesamiento"
+            },
+            {
+              "clave": "imagenes_preprocesadas"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

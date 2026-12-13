@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-from typing import Annotated, Literal, TypeAlias, Union, get_args
+from typing import Annotated, Literal, TypeAlias, Union
 
 from pydantic import (
     BaseModel,
@@ -21,8 +21,7 @@ from pydantic import (
 from models.mod_artefactos import ReferenciaArtefacto
 from models.mod_clasificadores import ClasificadorLinear, EnteroPositivo
 from models.mod_comparacion_congelados import (
-    EvaluacionCongelados, FoldCongelado, GraficosCongelados, GridClasificador, GridEntrenamiento,
-    GuardadoModelos, OpcionesAdam, OpcionesComparacion, OptimizadorCongelado,
+    GridClasificador, GridEntrenamiento, GuardadoModelos, OpcionesComparacion,
 )
 from models.mod_comparacion_ensembles import (
     CombinacionesAutomaticas, DefinicionEnsemble, EvaluacionEnsembles, PredictorCandidato,
@@ -245,147 +244,99 @@ class OpcionesEvaluacionPacientes(BaseModel):
 # ENTRENAMIENTO DE CLASIFICADORES
 # ===============================
 
-ENTRADA_PREPROCESAR_IMAGENES = "dataset_npz"
+ASIGNACIONES_BRISC = "asignaciones_particiones"
+GANADORA_BRISC = "configuracion_ganadora"
+ENTRADAS_PREPROCESADAS_BRISC = {
+    "dataset_preprocesado": "csv",
+    "configuracion_preprocesamiento": "json",
+    "imagenes_preprocesadas": "directorio",
+}
+TIPOS_ENTRENAMIENTO_BRISC = frozenset({
+    "baselines", "preprocesar_imagenes", "comparar_modelos_congelados", "entrenar_modelo_final",
+})
 
 
-def validarEntradasPreprocesarImagenes(alias: set[str]) -> None:
-    if alias != {ENTRADA_PREPROCESAR_IMAGENES}:
-        raise ValueError(f"preprocesar_imagenes requiere únicamente el alias dataset_npz, recibidos: {sorted(alias)}")
+class ParametrosEntrenamientoBRISC(ParametrosExperimentoBase):
+    def tiposEntradas(self) -> dict[str, str]:
+        return {ASIGNACIONES_BRISC: "csv"}
+
+    @model_validator(mode="after")
+    def validarEntradasBRISC(self):
+        alias = {r.entrada if r.entrada is not None else r.clave
+                 for dependencia in self.dependencias for r in dependencia.artefactos}
+        previstos = self.tiposEntradas().keys()
+        if alias != previstos:
+            raise ValueError(f"Entradas BRISC incorrectas. Faltan {sorted(previstos - alias)}. Sobran {sorted(alias - previstos)}.")
+        return self
 
 
-class ParametrosPreprocesarImagenes(ParametrosExperimentoBase):
+class ParametrosPreprocesarImagenes(ParametrosEntrenamientoBRISC):
     type: Literal["preprocesar_imagenes"] = "preprocesar_imagenes"
     backbone: BackboneVisual
     pesos: str | None = None
-    estrategia_geometrica: preprocesamiento.EstrategiaGeometrica = "resize_directo"
-    recortar_marco: bool = Field(default=False, strict=True)
-    perfil_recorte_marco: str | None = None
-    resolucion: int | None = Field(default=None, gt=0, strict=True)
+    resolucion: EnteroPositivo = 224
     num_workers: int = Field(default=0, ge=0, strict=True)
     generar_muestras_visuales: bool = Field(default=False, strict=True)
-    numero_muestras_visuales: int = Field(default=8, gt=0, strict=True)
+    numero_muestras_visuales: EnteroPositivo = 8
 
     @model_validator(mode="after")
-    def validarDependenciasPreprocesamiento(self):
-        validarEntradasPreprocesarImagenes({
-            referencia.clave if referencia.entrada is None else referencia.entrada
-            for dependencia in self.dependencias for referencia in dependencia.artefactos
-        })
-        if self.perfil_recorte_marco is not None:
-            if self.perfil_recorte_marco not in preprocesamiento.PERFILES_RECORTE_MARCO:
-                raise ValueError(f"Perfil de recorte desconocido: {self.perfil_recorte_marco!r}")
-            if not self.recortar_marco:
-                raise ValueError("perfil_recorte_marco requiere recortar_marco=true")
-        preprocesamiento.obtenerGeometria(
-            self.backbone, preprocesamiento.obtenerPerfilBackbone(self.backbone, self.pesos),
-            self.estrategia_geometrica, self.resolucion,
-        )
+    def validarPerfil(self):
+        preprocesamiento.obtenerPerfilBackbone(self.backbone, self.pesos)
+        preprocesamiento.validarResolucionBackbone(self.backbone, self.resolucion, self.resolucion)
         return self
 
 
-DiagnosticoBaseline = Literal["diagnostico1", "diagnostico2"]
-
-
-class ParametrosBaselines(ParametrosExperimentoBase):
+class ParametrosBaselines(ParametrosEntrenamientoBRISC):
     type: Literal["baselines"] = "baselines"
-    diagnosticos: list[DiagnosticoBaseline] = Field(
-        min_length=1, default_factory=lambda: list(get_args(DiagnosticoBaseline)),
-    )
-    generar_mayoritaria: bool = Field(default=True, strict=True)
-    backbones: list[BackboneVisual] = Field(default_factory=list)
-    ponderar_por_paciente: bool = Field(default=True, strict=True)
-    epocas: int = Field(default=30, gt=0, strict=True)
-    batch_size: int = Field(default=64, gt=0, strict=True)
-    learning_rate: float = Field(default=0.001, gt=0, allow_inf_nan=False, strict=True)
-    weight_decay: float = Field(default=0.0001, ge=0, allow_inf_nan=False, strict=True)
-    dispositivo_calculo: Literal["auto", "cpu", "cuda"] = "auto"
-    num_workers: int = Field(default=0, ge=0, strict=True)
 
-    @field_validator("diagnosticos", "backbones")
-    @classmethod
-    def validarSeleccionSinDuplicados(cls, valores: list[str]) -> list[str]:
-        if len(set(valores)) != len(valores):
-            raise ValueError("No se permiten identificadores duplicados")
-        return valores
-
-    @model_validator(mode="after")
-    def validarConfiguracionBaselines(self):
-        if not self.generar_mayoritaria and not self.backbones:
-            raise ValueError("Activa generar_mayoritaria o selecciona al menos un backbone")
-        self.validarEntradas({
-            referencia.clave if referencia.entrada is None else referencia.entrada
-            for dependencia in self.dependencias for referencia in dependencia.artefactos
-        })
-        return self
-
-    def validarEntradas(self, alias: set[str]) -> dict[str, str]:
-        """Aplica el mismo contrato de alias en la configuración y en el contexto."""
-        tipos = {"train_npz": "npz"}
-        for backbone in self.backbones:
-            tipos[f"train_{backbone}_npz"] = "npz"
-            tipos[f"preprocesamiento_{backbone}"] = "json"
-        faltantes, adicionales = tipos.keys() - alias, alias - tipos.keys()
-        if faltantes or adicionales:
-            raise ValueError(
-                f"Entradas de baselines incorrectas. Faltantes: {sorted(faltantes)}. "
-                f"No previstas: {sorted(adicionales)}"
-            )
-        return tipos
 
 class EntradaBackboneCongelado(OpcionesComparacion):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$", max_length=48)
     backbone: BackboneVisual
+    pesos: str | None = None
     batch_size_embeddings: EnteroPositivo | None = None
-    folds: list[FoldCongelado] = Field(min_length=2)
+    dataset_preprocesado: str = Field(min_length=1)
+    configuracion_preprocesamiento: str = Field(min_length=1)
+    imagenes_preprocesadas: str = Field(min_length=1)
 
     @model_validator(mode="after")
-    def validarFolds(self):
-        if len({fold.npz for fold in self.folds}) != len(self.folds):
-            raise ValueError(f"{self.id}: los alias de NPZ deben ser distintos dentro de una entrada")
+    def validarPesos(self):
+        preprocesamiento.obtenerPerfilBackbone(self.backbone, self.pesos)
         return self
 
 
-class ParametrosCompararModelosCongelados(ParametrosExperimentoBase):
+class ParametrosCompararModelosCongelados(ParametrosEntrenamientoBRISC):
     type: Literal["comparar_modelos_congelados"] = "comparar_modelos_congelados"
-    diagnostico: CampoDiagnostico
     backbones: list[EntradaBackboneCongelado] = Field(min_length=1)
     clasificadores: list[GridClasificador] = Field(min_length=1, default_factory=lambda: [ClasificadorLinear()])
     grid_entrenamiento: GridEntrenamiento = Field(default_factory=GridEntrenamiento)
-    optimizador: OptimizadorCongelado = Field(default_factory=OpcionesAdam)
-    evaluacion: EvaluacionCongelados = Field(default_factory=EvaluacionCongelados)
     guardado_modelos: GuardadoModelos = Field(default_factory=GuardadoModelos)
     dispositivo_calculo: Literal["auto", "cpu", "cuda"] = "auto"
     num_workers: int = Field(default=0, ge=0, strict=True)
     batch_size_embeddings: EnteroPositivo = 16
     guardar_embeddings: bool = Field(default=False, strict=True)
-    graficos: GraficosCongelados = Field(default_factory=GraficosCongelados)
+    graficos: GraficosComparativos = Field(default_factory=GraficosComparativos)
 
     def tiposEntradas(self) -> dict[str, str]:
-        tipos = {}
+        if len({entrada.id for entrada in self.backbones}) != len(self.backbones):
+            raise ValueError("Los identificadores de backbone deben ser únicos")
+        tipos = super().tiposEntradas()
         for entrada in self.backbones:
-            for fold in entrada.folds:
-                for alias, tipo in ((fold.npz, "npz"), (fold.preprocesamiento, "json")):
-                    if tipos.setdefault(alias, tipo) != tipo:
-                        raise ValueError(f"El alias {alias!r} no puede ser NPZ y JSON a la vez")
+            for clave, tipo in ENTRADAS_PREPROCESADAS_BRISC.items():
+                alias = getattr(entrada, clave)
+                if alias in tipos:
+                    raise ValueError(f"Alias de preprocesamiento repetido: {alias}")
+                tipos[alias] = tipo
         return tipos
 
-    @model_validator(mode="after")
-    def validarComparacion(self):
-        if len({entrada.id for entrada in self.backbones}) != len(self.backbones):
-            raise ValueError("Los identificadores de entrada de backbone deben ser únicos")
-        if len({len(entrada.folds) for entrada in self.backbones}) != 1:
-            raise ValueError("Todas las entradas deben declarar el mismo número de folds")
-        alias = {
-            r.clave if r.entrada is None else r.entrada
-            for dependencia in self.dependencias for r in dependencia.artefactos
-        }
-        previstos = self.tiposEntradas().keys()
-        if alias != previstos:
-            raise ValueError(
-                f"Alias de folds incorrectos. Faltantes: {sorted(previstos - alias)}. "
-                f"No previstos: {sorted(alias - previstos)}"
-            )
-        return self
+
+class ParametrosEntrenarModeloFinal(ParametrosEntrenamientoBRISC):
+    type: Literal["entrenar_modelo_final"] = "entrenar_modelo_final"
+    dispositivo_calculo: Literal["auto", "cpu", "cuda"] = "auto"
+    num_workers: int = Field(default=0, ge=0, strict=True)
+
+    def tiposEntradas(self) -> dict[str, str]:
+        return {GANADORA_BRISC: "json", **ENTRADAS_PREPROCESADAS_BRISC}
 
 
 # Comparación de resoluciones de entrada
@@ -676,6 +627,7 @@ ParametrosExperimento: TypeAlias = Annotated[
         ParametrosPreprocesarImagenes,
         ParametrosBaselines,
         ParametrosCompararModelosCongelados,
+        ParametrosEntrenarModeloFinal,
         ParametrosCompararResoluciones,
         ParametrosCompararAumentaciones,
         ParametrosCompararEnsembles,

@@ -39,6 +39,8 @@ REGISTRO_EXPERIMENTOS: dict[str, str] = {
         "src.experimentos.entrenamiento_clasificadores.baselines:ExperimentoBaselines",
     "comparar_modelos_congelados":
         "src.experimentos.entrenamiento_clasificadores.comparar_modelos_congelados:ExperimentoCompararModelosCongelados",
+    "entrenar_modelo_final":
+        "src.experimentos.entrenamiento_clasificadores.entrenar_modelo_final:ExperimentoEntrenarModeloFinal",
     "comparar_resoluciones":
         "src.experimentos.entrenamiento_clasificadores.comparar_resoluciones:ExperimentoCompararResoluciones",
     "comparar_aumentaciones":

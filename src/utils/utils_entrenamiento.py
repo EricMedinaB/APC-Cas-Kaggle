@@ -26,7 +26,6 @@ from torch.utils.data import DataLoader, Dataset
 
 from models.mod_artefactos import Artefacto
 from models.mod_clasificadores import ADAPTADOR_CLASIFICADOR, ClasificadorLinear, ConfiguracionClasificador
-from models.mod_comparacion_congelados import OptimizadorCongelado
 from models.mod_experimentos import BackboneVisual
 from models.mod_pipeline import ParametrosPipeline
 from src.utils.reproducibilidad import EstadoArchivo, estadoArchivo, sha256Archivo
@@ -44,6 +43,7 @@ DINO_URL = "https://dl.fbaipublicfiles.com/dinov2/dinov2_vitb14/dinov2_vitb14_pr
 FORMATO_CHECKPOINT = 1
 FORMATO_CHECKPOINT_REFERENCIA = 2
 FORMATO_CHECKPOINT_DIAGNOSTICO = 3
+FORMATO_CHECKPOINT_BRISC = 4
 CAMPOS_ENTRENAMIENTO_CHECKPOINT = frozenset({
     "entrenamiento", "metadata_entrenamiento", "optimizador", "estado_optimizador",
     "scheduler", "estado_scheduler", "historial", "historial_entrenamiento",
@@ -739,32 +739,6 @@ def construirClasificador(
     return nn.Sequential(*capas)
 
 
-def construirOptimizador(
-    configuracion: OptimizadorCongelado, parametros, learning_rate: float, weight_decay: float,
-) -> torch.optim.Optimizer:
-    clases = {"adamw": torch.optim.AdamW, "adam": torch.optim.Adam, "sgd": torch.optim.SGD, "rmsprop": torch.optim.RMSprop}
-    return clases[configuracion.tipo](
-        parametros, lr=learning_rate, weight_decay=weight_decay, **configuracion.model_dump(exclude={"tipo"}),
-    )
-
-
-def divisoresPorPaciente(pacientes: np.ndarray) -> np.ndarray:
-    _, inversos, frecuencias = np.unique(pacientes, return_inverse=True, return_counts=True)
-    return frecuencias[inversos]
-
-
-def pesosClasificacion(
-    pacientes: np.ndarray, etiquetas: np.ndarray, ponderar_por_paciente: bool, balancear_clases: bool,
-) -> Tensor:
-    """Calcula pesos por imagen usando exclusivamente las muestras de entrenamiento."""
-    pesos = np.ones(len(etiquetas), dtype=np.float64)
-    if ponderar_por_paciente:
-        pesos /= divisoresPorPaciente(pacientes)
-    if balancear_clases:
-        pesos /= np.bincount(etiquetas, weights=pesos)[etiquetas]
-    return torch.as_tensor(pesos / pesos.mean(), dtype=torch.float32)
-
-
 def recorrerPerdidas(
     cabeza: nn.Module, lotes: DataLoader, criterio: nn.Module, dispositivo: torch.device,
     optimizador: torch.optim.Optimizer | None = None, *, divisor_entrenamiento: int | None = None,
@@ -833,7 +807,7 @@ def leerCheckpoint(ruta: Path | str) -> dict:
         raise ValueError("El checkpoint debe ser un diccionario")
     version = datos.get("version_formato")
     if type(version) is not int or version not in (
-        FORMATO_CHECKPOINT, FORMATO_CHECKPOINT_REFERENCIA, FORMATO_CHECKPOINT_DIAGNOSTICO,
+        FORMATO_CHECKPOINT, FORMATO_CHECKPOINT_REFERENCIA, FORMATO_CHECKPOINT_DIAGNOSTICO, FORMATO_CHECKPOINT_BRISC,
     ):
         raise ValueError(f"Versión de checkpoint desconocida: {version!r}")
     if not isinstance(datos.get("metadata"), dict):
@@ -884,6 +858,10 @@ def _validarComponentesCheckpoint(datos: dict, metadata: dict) -> None:
 def restaurarCheckpoint(datos: dict, dispositivo: str = "cpu") -> tuple[nn.Module, nn.Module, dict]:
     """Restaura el clasificador y su backbone desde un checkpoint ya leído."""
     version = datos["version_formato"]
+    if version == FORMATO_CHECKPOINT_BRISC:
+        from src.utils.ajuste_brisc import restaurarCheckpointBRISC
+
+        return restaurarCheckpointBRISC(datos, dispositivo)
     metadata = datos["metadata"]
     _validarComponentesCheckpoint(datos, metadata)
     destino = seleccionarDispositivo(dispositivo)

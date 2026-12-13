@@ -9,31 +9,18 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from models.mod_clasificadores import (
     Activacion, Booleano, CapasOcultas, ClasificadorLinear, ClasificadorMLP,
     ConfiguracionClasificador, Dropout, EnteroPositivo, Normalizacion,
 )
-from models.mod_metricas_clasificacion import (
-    EvaluacionComparativa as EvaluacionCongelados,
-    GraficosComparativos as GraficosCongelados,
-)
-
-
 Positivo = Annotated[float, Field(gt=0, strict=True, allow_inf_nan=False)]
 NoNegativo = Annotated[float, Field(ge=0, strict=True, allow_inf_nan=False)]
-Fraccion = Annotated[float, Field(ge=0, lt=1, strict=True)]
-Alias = Annotated[str, Field(min_length=1)]
 
 
 class OpcionesComparacion(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
-
-class FoldCongelado(OpcionesComparacion):
-    npz: Alias
-    preprocesamiento: Alias
 
 
 class GridClasificadorMLP(OpcionesComparacion):
@@ -53,39 +40,15 @@ class GridEntrenamiento(OpcionesComparacion):
     weight_decay: list[NoNegativo] = Field(min_length=1, default_factory=lambda: [0.0001])
     epocas: list[EnteroPositivo] = Field(min_length=1, default_factory=lambda: [30])
     batch_size: list[EnteroPositivo] = Field(min_length=1, default_factory=lambda: [64])
-    ponderar_por_paciente: list[Booleano] = Field(min_length=1, default_factory=lambda: [True])
     balancear_clases: list[Booleano] = Field(min_length=1, default_factory=lambda: [False])
 
 
-class OpcionesAdam(OpcionesComparacion):
-    tipo: Literal["adam", "adamw"] = "adamw"
-    betas: tuple[Fraccion, Fraccion] = (0.9, 0.999)
-    eps: Positivo = 1e-8
-    amsgrad: Booleano = False
-
-
-class OpcionesSGD(OpcionesComparacion):
-    tipo: Literal["sgd"] = "sgd"
-    momentum: NoNegativo = 0.0
-    dampening: NoNegativo = 0.0
-    nesterov: Booleano = False
-
-    @model_validator(mode="after")
-    def validarNesterov(self):
-        if self.nesterov and (self.momentum <= 0 or self.dampening != 0):
-            raise ValueError("Nesterov requiere momentum positivo y dampening cero")
-        return self
-
-
-class OpcionesRMSprop(OpcionesComparacion):
-    tipo: Literal["rmsprop"] = "rmsprop"
-    alpha: Fraccion = 0.99
-    eps: Positivo = 1e-8
-    momentum: NoNegativo = 0.0
-    centered: Booleano = False
-
-
-OptimizadorCongelado = Annotated[OpcionesAdam | OpcionesSGD | OpcionesRMSprop, Field(discriminator="tipo")]
+class HiperparametrosCabeza(OpcionesComparacion):
+    learning_rate: Positivo
+    weight_decay: NoNegativo
+    epocas: EnteroPositivo
+    batch_size: EnteroPositivo
+    balancear_clases: Booleano
 
 
 class GuardadoModelos(OpcionesComparacion):
@@ -100,7 +63,7 @@ class ConfiguracionCongelada:
     id: str
     entrada: str
     clasificador: ConfiguracionClasificador
-    entrenamiento: dict
+    entrenamiento: HiperparametrosCabeza
 
 
 def _expandirGrid(grid: dict):
@@ -121,6 +84,6 @@ def expandirConfiguraciones(backbones, clasificadores, entrenamiento) -> list[Co
     hiperparametros = list(_expandirGrid(entrenamiento.model_dump()))
     combinaciones = product(backbones, arquitecturas.values(), hiperparametros)
     return [
-        ConfiguracionCongelada(f"c{i:03d}", entrada.id, clasificador, valores)
+        ConfiguracionCongelada(f"c{i:03d}", entrada.id, clasificador, HiperparametrosCabeza(**valores))
         for i, (entrada, clasificador, valores) in enumerate(combinaciones, 1)
     ]

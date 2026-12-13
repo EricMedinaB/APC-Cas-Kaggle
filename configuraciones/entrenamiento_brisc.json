@@ -1,0 +1,260 @@
+{
+  "id": 102,
+  "ruta_dataset": "../datos/brisc2025_depurado",
+  "ruta_manifest": "../datos/brisc_manifest_depurado/manifest.csv",
+  "global_seed": 42,
+  "mostrar_imagenes": false,
+  "politica_resultados": "blando",
+  "decisiones_vinculadas": [
+    "DEC-001",
+    "DEC-002"
+  ],
+  "experimentos": {
+    "1": {
+      "id": 1,
+      "type": "importar_artefactos",
+      "ruta_run_origen": "__RUN_EDA_CON_FOLDS__",
+      "id_experimento_origen": 5,
+      "artefactos_a_importar": [
+        {
+          "clave_origen": "asignaciones_particiones",
+          "clave_salida": "asignaciones_particiones",
+          "tipo": "csv"
+        }
+      ]
+    },
+    "2": {
+      "id": 2,
+      "type": "baselines",
+      "dependencias": [
+        {
+          "id_experimento": 1,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ]
+    },
+    "3": {
+      "id": 3,
+      "type": "preprocesar_imagenes",
+      "backbone": "resnet50",
+      "resolucion": 224,
+      "dependencias": [
+        {
+          "id_experimento": 1,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ]
+    },
+    "4": {
+      "id": 4,
+      "type": "preprocesar_imagenes",
+      "backbone": "vit_b_16",
+      "resolucion": 224,
+      "dependencias": [
+        {
+          "id_experimento": 1,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ]
+    },
+    "5": {
+      "id": 5,
+      "type": "preprocesar_imagenes",
+      "backbone": "convnext_base",
+      "resolucion": 224,
+      "dependencias": [
+        {
+          "id_experimento": 1,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ]
+    },
+    "6": {
+      "id": 6,
+      "type": "preprocesar_imagenes",
+      "backbone": "dinov2_vitb14",
+      "resolucion": 224,
+      "dependencias": [
+        {
+          "id_experimento": 1,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        }
+      ]
+    },
+    "7": {
+      "id": 7,
+      "type": "comparar_modelos_congelados",
+      "backbones": [
+        {
+          "id": "resnet50",
+          "backbone": "resnet50",
+          "dataset_preprocesado": "dataset_preprocesado_resnet50",
+          "configuracion_preprocesamiento": "configuracion_preprocesamiento_resnet50",
+          "imagenes_preprocesadas": "imagenes_preprocesadas_resnet50"
+        },
+        {
+          "id": "vit_b_16",
+          "backbone": "vit_b_16",
+          "dataset_preprocesado": "dataset_preprocesado_vit_b_16",
+          "configuracion_preprocesamiento": "configuracion_preprocesamiento_vit_b_16",
+          "imagenes_preprocesadas": "imagenes_preprocesadas_vit_b_16"
+        },
+        {
+          "id": "convnext_base",
+          "backbone": "convnext_base",
+          "dataset_preprocesado": "dataset_preprocesado_convnext_base",
+          "configuracion_preprocesamiento": "configuracion_preprocesamiento_convnext_base",
+          "imagenes_preprocesadas": "imagenes_preprocesadas_convnext_base"
+        },
+        {
+          "id": "dinov2_vitb14",
+          "backbone": "dinov2_vitb14",
+          "dataset_preprocesado": "dataset_preprocesado_dinov2_vitb14",
+          "configuracion_preprocesamiento": "configuracion_preprocesamiento_dinov2_vitb14",
+          "imagenes_preprocesadas": "imagenes_preprocesadas_dinov2_vitb14"
+        }
+      ],
+      "clasificadores": [
+        {
+          "tipo": "linear"
+        },
+        {
+          "tipo": "mlp",
+          "capas_ocultas": [
+            [
+              128
+            ]
+          ],
+          "activacion": [
+            "relu"
+          ],
+          "dropout": [
+            0.0,
+            0.2
+          ]
+        }
+      ],
+      "grid_entrenamiento": {
+        "learning_rate": [
+          0.001,
+          0.0001
+        ],
+        "weight_decay": [
+          0.0,
+          0.0001
+        ],
+        "epocas": [
+          20
+        ],
+        "batch_size": [
+          64
+        ],
+        "balancear_clases": [
+          false
+        ]
+      },
+      "guardado_modelos": {
+        "estrategia": "mejores_por_backbone",
+        "top_k": 1
+      },
+      "dependencias": [
+        {
+          "id_experimento": 1,
+          "artefactos": [
+            {
+              "clave": "asignaciones_particiones"
+            }
+          ]
+        },
+        {
+          "id_experimento": 3,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado",
+              "entrada": "dataset_preprocesado_resnet50"
+            },
+            {
+              "clave": "configuracion_preprocesamiento",
+              "entrada": "configuracion_preprocesamiento_resnet50"
+            },
+            {
+              "clave": "imagenes_preprocesadas",
+              "entrada": "imagenes_preprocesadas_resnet50"
+            }
+          ]
+        },
+        {
+          "id_experimento": 4,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado",
+              "entrada": "dataset_preprocesado_vit_b_16"
+            },
+            {
+              "clave": "configuracion_preprocesamiento",
+              "entrada": "configuracion_preprocesamiento_vit_b_16"
+            },
+            {
+              "clave": "imagenes_preprocesadas",
+              "entrada": "imagenes_preprocesadas_vit_b_16"
+            }
+          ]
+        },
+        {
+          "id_experimento": 5,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado",
+              "entrada": "dataset_preprocesado_convnext_base"
+            },
+            {
+              "clave": "configuracion_preprocesamiento",
+              "entrada": "configuracion_preprocesamiento_convnext_base"
+            },
+            {
+              "clave": "imagenes_preprocesadas",
+              "entrada": "imagenes_preprocesadas_convnext_base"
+            }
+          ]
+        },
+        {
+          "id_experimento": 6,
+          "artefactos": [
+            {
+              "clave": "dataset_preprocesado",
+              "entrada": "dataset_preprocesado_dinov2_vitb14"
+            },
+            {
+              "clave": "configuracion_preprocesamiento",
+              "entrada": "configuracion_preprocesamiento_dinov2_vitb14"
+            },
+            {
+              "clave": "imagenes_preprocesadas",
+              "entrada": "imagenes_preprocesadas_dinov2_vitb14"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
